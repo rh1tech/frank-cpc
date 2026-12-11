@@ -114,7 +114,7 @@ Up/Down move, Enter opens or runs, Left/Right change, Esc goes back, F12 closes.
 |---|---|
 | Machine | model (464, 664, 6128) and memory (64K, 128K, 576K): the board restarts; CRTC type 0–4 and the manufacturer's name: from the next reset; Multiface STOP; reset |
 | Media | what is in each drive, the deck and the slot; run drive A, eject, save discs, new blank disc; run, rewind, eject the tape; fast tape; remove the cartridge; save and load `/cpc/snapshot.sna`; autostart (drive A at power-on, off by default) |
-| Sound | output (Auto, HDMI, I2S DAC, PWM, and the codec/HAT outputs where the board has them), volume, sound on/off, mono or stereo |
+| Sound | output (Auto, the default; HDMI; I2S DAC; PWM; and the codec/HAT outputs where the board has them: the picture is plain DVI, which every monitor shows, until the output is HDMI, and Del held at power-on brings DVI back), volume, sound on/off, mono or stereo |
 | Display | monitor (colour, green GT65, grey), screenshot |
 | Input | gamepad (CPC joystick, cursor keys, off), keyboard layout (English, French, Spanish, German) |
 | System | speed (50–400%), pace (real or unlimited), CPU clock (next start), restart board |

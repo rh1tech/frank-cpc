@@ -32,6 +32,8 @@ enum { CPC_AUDIO_AUTO = 0, CPC_AUDIO_HDMI, CPC_AUDIO_I2S, CPC_AUDIO_PWM,
 
 void audio_init(int out);
 void audio_switch(int out);
+/* From the input poll: after DEL at power-on (DVI), the sound off HDMI */
+void audio_dvi_check(void);
 bool audio_available(int out);
 const char *audio_name(void);      /* frank-sdk's name of the output in use */
 

@@ -61,10 +61,7 @@ static void defaults(void) {
     s->snd_enabled = 1;
     s->volume = 8;
     s->stereo = 1;
-    s->audio = CPC_AUDIO_AUTO;
-#if !FRANK_VIDEO_OUT_VGA && !FRANK_VIDEO_OUT_COMPOSITE && !FRANK_VIDEO_HDMI_MURM
-    s->audio = CPC_AUDIO_HDMI;
-#endif
+    s->audio = CPC_AUDIO_AUTO;   /* the board's DAC: the picture plain DVI, which every monitor shows */
     s->gamepad = CPC_PAD_JOYSTICK;
     snprintf(s->dir, sizeof(s->dir), CPC_DISK_DIR);
 }

@@ -12,6 +12,8 @@
 
 #include "frank/audio.h"
 #include "frank/platform.h"
+#include "frank/video.h"
+#include "cpc_settings.h"
 #include "pico/stdlib.h"
 
 /* a frame of the output: 44100 / 50 */
@@ -136,4 +138,18 @@ void audio_report(void) {
            audio_name(), (unsigned long)written, (unsigned long)(have_output ? fill() : 0),
            (unsigned)FRANK_AUDIO_RING, (unsigned long)dropped, (unsigned long)timeouts,
            (unsigned long)clock_frames);
+}
+
+/* DEL held at power-on (frank-sdk: plain DVI this boot, no HDMI sound): a
+ * saved HDMI sound back to Auto, now and saved, so the next boots start in
+ * DVI too */
+void audio_dvi_check(void) {
+    static bool done;
+    if (done || !frank_video_dvi_forced()) return;
+    done = true;
+    if (g_cpc_settings.audio != CPC_AUDIO_HDMI) return;
+    g_cpc_settings.audio = CPC_AUDIO_AUTO;
+    audio_switch(CPC_AUDIO_AUTO);
+    cpc_settings_save();
+    printf("audio: DEL at power-on: auto, saved\n");
 }
