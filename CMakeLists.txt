@@ -1,354 +1,132 @@
-# == DO NOT EDIT THE FOLLOWING LINES for the Raspberry Pi Pico VS Code Extension to work ==
-if(WIN32)
-    set(USERHOME $ENV{USERPROFILE})
-else()
-    set(USERHOME $ENV{HOME})
-endif()
-set(sdkVersion 2.2.0)
-set(toolchainVersion 14_2_Rel1)
-set(picotoolVersion 2.2.0)
-set(picoVscode ${USERHOME}/.pico-sdk/cmake/pico-vscode.cmake)
-if (EXISTS ${picoVscode})
-    include(${picoVscode})
-endif()
-# ====================================================================================
 #
-# frank-cpc — Amstrad CPC for RP2350
+# frank-cpc — Amstrad CPC 464 / 664 / 6128 emulator (Caprice32) for RP2350, on frank-sdk
 #
 # Copyright (c) 2026 Mikhail Matveev <xtreme@rh1.tech>
 # https://github.com/rh1tech/frank-cpc
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
+# ./build.sh [BOARD] [hid] [cmake options]
+#
+# The boards are frank-sdk's with a picture: M1 M2 NA NB FZ FN Z0 PC AF OL
+# (TW is unstable in frank-sdk, -DFRANK_ALLOW_UNSTABLE=ON to build it). The
+# emulation core is Caprice32's (src/cap32, with the cpc4x adapter and the
+# SPS IPF decoder); the board code is frank-sdk's (the frank-sdk submodule):
+# clocks, PSRAM, the console, recovery, the microSD, USB, PS/2, NES pads,
+# HDMI, VGA, composite and the sound outputs. PSRAM is needed: the CPC's RAM
+# and the media live there.
+#
+cmake_minimum_required(VERSION 3.19)
 
-cmake_minimum_required(VERSION 3.13)
-
-# Platform selection: m1, m2, z0
-set(PLATFORM "m2" CACHE STRING "Target platform: m1, m2, z0")
-set_property(CACHE PLATFORM PROPERTY STRINGS m1 m2 z0)
-
-if(NOT PLATFORM STREQUAL "m1" AND NOT PLATFORM STREQUAL "m2" AND NOT PLATFORM STREQUAL "z0")
-    message(FATAL_ERROR "Unknown PLATFORM '${PLATFORM}' — must be m1, m2, or z0")
+set(CPC_BOARDS M1 M2 NA NB FZ FN Z0 PC TW AF OL)
+set(FRANK_BOARD "M2" CACHE STRING "Board: ${CPC_BOARDS}")
+string(TOUPPER "${FRANK_BOARD}" FRANK_BOARD)
+if(FRANK_BOARD STREQUAL "NX")   # FRANK Next rev A, before rev B came
+    set(FRANK_BOARD NA CACHE STRING "Board: ${CPC_BOARDS}" FORCE)
+endif()
+if(NOT FRANK_BOARD IN_LIST CPC_BOARDS)
+    message(FATAL_ERROR "frank-cpc: FRANK_BOARD must be one of ${CPC_BOARDS}")
 endif()
 
-set(CPU_SPEED "504" CACHE STRING "CPU clock in MHz")
-set(PSRAM_SPEED "100" CACHE STRING "PSRAM max frequency in MHz")
-set(FLASH_SPEED "66"  CACHE STRING "Flash target max frequency in MHz")
-
-# Z0 (Waveshare RP2350-PiZero) requires a custom board definition
-if(PLATFORM STREQUAL "z0")
-    set(PICO_BOARD_HEADER_DIRS ${CMAKE_CURRENT_LIST_DIR}/src/boards CACHE PATH "" FORCE)
-    set(PICO_BOARD "waveshare_rp2350_pizero" CACHE STRING "Board type" FORCE)
-    set(PICO_PLATFORM "rp2350-arm-s" CACHE STRING "Pico platform" FORCE)
-    if(CPU_SPEED GREATER "300")
-        # Z0 is not validated above 252 MHz — clamp to safe value
-        set(CPU_SPEED "252" CACHE STRING "CPU clock in MHz" FORCE)
+# The USB ports (frank-c64's). Where the native port is the only USB host
+# (M1, M2, PC, NA, NB, TW, OL) it stays the keyboard/gamepad host: no console
+# on M1/M2/PC (their UART pins are the PS/2 mouse's), the UART on NA/NB/TW/OL.
+# A bench build takes -DFRANK_CONSOLE=usb (build.sh's default): the native
+# port is then the console, PS/2 and NES pads the input. Z0, FN, FZ, AF keep
+# the SDK's choice.
+if(NOT DEFINED FRANK_CONSOLE)
+    if(FRANK_BOARD MATCHES "^(M1|M2|PC)$")
+        set(FRANK_CONSOLE none CACHE STRING "Console: usb, uart or none")
+    elseif(FRANK_BOARD MATCHES "^(NA|NB|TW|OL)$")
+        set(FRANK_CONSOLE uart CACHE STRING "Console: usb, uart or none")
     endif()
+endif()
+if(NOT DEFINED FRANK_USB_HOST AND FRANK_BOARD MATCHES "^(M1|M2|PC|NA|NB|TW|OL)$")
+    if(FRANK_CONSOLE STREQUAL "usb")
+        set(FRANK_USB_HOST none CACHE STRING "USB host: native, pio or none")
+    else()
+        set(FRANK_USB_HOST native CACHE STRING "USB host: native, pio or none")
+    endif()
+endif()
+
+if(NOT FRANK_SDK)
+    set(FRANK_SDK ${CMAKE_CURRENT_LIST_DIR}/frank-sdk)
+endif()
+include(${FRANK_SDK}/cmake/board.cmake)
+if(FRANK_BOARD_VIDEO_BACKEND STREQUAL "")
+    message(FATAL_ERROR "frank-cpc: ${FRANK_BOARD} has no video output")
+endif()
+
+# The video output (frank-sdk FRANK_VIDEO_OUT): HDMI everywhere, VGA on M1,
+# M2 and PC, composite PAL on M2.
+set(FRANK_VIDEO_OUT "hdmi" CACHE STRING "Video output: hdmi, vga or composite")
+if(FRANK_VIDEO_OUT STREQUAL "vga" AND NOT FRANK_BOARD MATCHES "^(M1|M2|PC)$")
+    message(FATAL_ERROR "frank-cpc: VGA is on M1, M2 and PC")
+endif()
+if(FRANK_VIDEO_OUT STREQUAL "composite" AND NOT FRANK_BOARD STREQUAL "M2")
+    message(FATAL_ERROR "frank-cpc: composite is on M2")
+endif()
+
+# The clock: 252 or 504 MHz (every 640x480 output wants a multiple of 126;
+# PIO HDMI a multiple of 252). 378 is a setting (F12), not an image.
+# Composite runs at 504 only (frank-sdk gotchas/composite-504-only).
+set(CPC_MHZ "504" CACHE STRING "clk_sys in MHz: 252 or 504")
+if(FRANK_VIDEO_OUT STREQUAL "composite" AND CPC_MHZ LESS 504)
+    message(STATUS "frank-cpc: composite runs at 504 MHz")
+    set(CPC_MHZ 504)
+endif()
+if(FRANK_BOARD STREQUAL "TW" AND CPC_MHZ GREATER 378)
+    set(CPC_MHZ 378)
+endif()
+if(CPC_MHZ GREATER_EQUAL 504)
+    set(CPC_VREG VREG_VOLTAGE_1_65)
+elseif(CPC_MHZ GREATER_EQUAL 378)
+    set(CPC_VREG VREG_VOLTAGE_1_50)
 else()
-    set(PICO_BOARD "pico2" CACHE STRING "Board type" FORCE)
-    set(PICO_PLATFORM "rp2350-arm-s" CACHE STRING "Pico platform" FORCE)
+    set(CPC_VREG VREG_VOLTAGE_1_10)
 endif()
 
-# Voltage must be high enough for the target CPU speed.
-# At 504 MHz the RP2350 requires 1.65V (verified: 1.60V causes PIO/DMA instability).
-if(CPU_SPEED GREATER_EQUAL 504)
-    set(CPU_VOLTAGE "VREG_VOLTAGE_1_65")
-elseif(CPU_SPEED GREATER_EQUAL 300)
-    set(CPU_VOLTAGE "VREG_VOLTAGE_1_60")
-else()
-    set(CPU_VOLTAGE "VREG_VOLTAGE_1_50")
+# the image's name: <board>_frank-cpc_<output>_<MHz>.uf2 (vgapio: VGA on
+# PIO; dvi: frank-sdk's murm, plain DVI over PIO)
+set(CPC_OUT_NAME ${FRANK_VIDEO_OUT})
+if(FRANK_VIDEO_OUT STREQUAL "vga" AND FRANK_VGA_BACKEND STREQUAL "pio")
+    set(CPC_OUT_NAME vgapio)
+endif()
+if(FRANK_VIDEO_OUT STREQUAL "hdmi" AND FRANK_HDMI_BACKEND STREQUAL "murm")
+    set(CPC_OUT_NAME dvi)
+endif()
+set(CPC_IMAGE frank-cpc_${CPC_OUT_NAME}_${CPC_MHZ})
+
+if(NOT CMAKE_BUILD_TYPE)
+    set(CMAKE_BUILD_TYPE Release)
 endif()
 
-# Per-platform compile definition and pin configuration
-if(PLATFORM STREQUAL "m1")
-    set(PLATFORM_DEF PLATFORM_M1)
-    set(BOARD_DEF BOARD_M1)
-    set(SD_CS 5)
-    set(SD_SCK 2)
-    set(SD_MOSI 3)
-    set(SD_MISO 4)
-    set(HDMI_PIN 6)
-    set(VGA_PIN 6)
-    set(TV_PIN 6)
-elseif(PLATFORM STREQUAL "z0")
-    set(PLATFORM_DEF PLATFORM_Z0)
-    set(BOARD_DEF BOARD_Z0)
-    set(SD_CS 43)
-    set(SD_SCK 30)
-    set(SD_MOSI 31)
-    set(SD_MISO 40)
-    set(HDMI_PIN 32)
-    set(VGA_PIN 32)
-else()
-    # m2
-    set(PLATFORM_DEF PLATFORM_M2)
-    set(BOARD_DEF BOARD_M2)
-    set(SD_CS 5)
-    set(SD_SCK 6)
-    set(SD_MOSI 7)
-    set(SD_MISO 4)
-    set(HDMI_PIN 12)
-    set(VGA_PIN 12)
-    set(TV_PIN 12)
-endif()
-
-# Video output selection
-set(HDMI_DRIVER "HDMI_PIO" CACHE STRING "HDMI driver: HDMI_PIO (I2S audio) or HDMI_PIO_AUDIO (HDMI audio) or VGA_HSTX (HSTX VGA + I2S) or COMPOSITE (composite TV + I2S)")
-set_property(CACHE HDMI_DRIVER PROPERTY STRINGS "HDMI_PIO" "HDMI_PIO_AUDIO" "VGA_HSTX" "COMPOSITE")
-
-# Validate video driver vs platform constraints
-if(HDMI_DRIVER STREQUAL "VGA_HSTX" AND NOT PLATFORM STREQUAL "m2")
-    message(FATAL_ERROR "VGA_HSTX is only supported on the M2 platform (got '${PLATFORM}')")
-endif()
-if(HDMI_DRIVER STREQUAL "COMPOSITE" AND PLATFORM STREQUAL "z0")
-    message(FATAL_ERROR "Composite TV is not supported on the Z0 platform")
-endif()
-
-# Composite-TV needs ~378 MHz: the TV scanline callback fires via a
-# flash-resident alarm-pool dispatcher at 30 kHz, and at 252 MHz the
-# dispatch overhead alone consumes most of each ~32 µs window.
-if(HDMI_DRIVER STREQUAL "COMPOSITE" AND CPU_SPEED LESS 300)
-    message(STATUS "Overriding CPU_SPEED to 378 MHz for composite TV")
-    set(CPU_SPEED "378" CACHE STRING "" FORCE)
-    # Recompute voltage for the new speed
-    set(CPU_VOLTAGE "VREG_VOLTAGE_1_60")
-endif()
-
-# Optional USB HID host (disabled by default since we focus on PS/2)
-option(USB_HID_ENABLED "Enable USB HID host (keyboard + gamepad)" OFF)
-
-message(STATUS "frank-cpc  Platform: ${PLATFORM}  CPU: ${CPU_SPEED} MHz  PSRAM: ${PSRAM_SPEED} MHz  Flash: ${FLASH_SPEED} MHz  Voltage: ${CPU_VOLTAGE}  HDMI: ${HDMI_DRIVER}  USB_HID: ${USB_HID_ENABLED}")
-
-include(pico_sdk_import.cmake)
-
+include(${FRANK_SDK}/pico_sdk_import.cmake)
 project(frank-cpc C CXX ASM)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_CXX_STANDARD 17)
 
-pico_sdk_init()
-
-file(READ "${CMAKE_CURRENT_SOURCE_DIR}/version.txt" FRANK_CPC_VERSION_RAW)
-string(STRIP "${FRANK_CPC_VERSION_RAW}" FRANK_CPC_VERSION_RAW)
-string(REPLACE " " "." FRANK_CPC_VERSION_STR "${FRANK_CPC_VERSION_RAW}")
-
-add_subdirectory(drivers/fatfs)
-add_subdirectory(drivers/sdcard)
-add_subdirectory(drivers/ps2)
-add_subdirectory(drivers/nespad)
-add_subdirectory(drivers/usbhid)
-
-# Propagate platform define to sub-library targets that include board_config.h
-target_compile_definitions(ps2_driver PRIVATE ${PLATFORM_DEF}=1)
-
-if(HDMI_DRIVER STREQUAL "HDMI_PIO_AUDIO")
-    # --- HDMI_PIO_AUDIO: frank-hdmi-sound library (HDMI-embedded audio) ---
-    # TMDS bit clock = sys_clock / CLKDIV.  Need 252 MHz TMDS.
-    #   CPU ≤ 252 MHz → CLKDIV=1;  CPU > 252 MHz (e.g. 504) → CLKDIV=2.
-    if(CPU_SPEED GREATER 252)
-        set(FRANK_HDMI_SM_CLKDIV "2" CACHE STRING "" FORCE)
-    else()
-        set(FRANK_HDMI_SM_CLKDIV "1" CACHE STRING "" FORCE)
-    endif()
-    add_subdirectory(frank-hdmi-sound/src)
-
-    add_library(drivers
-        drivers/HDMI_audio.c
-        drivers/HDMI_vga.c
-        drivers/test_pins.c
-        drivers/crash_handler.c
-        drivers/audio.c
-        drivers/audio_i2s_opt.S
-        drivers/pwm_audio/pwm_audio.c
-        drivers/psram_init.c
-        drivers/psram_allocator.c
-        drivers/dlmalloc.c
-        drivers/uart_logging.c
-    )
-
-    target_include_directories(drivers PUBLIC drivers drivers/pwm_audio src)
-    target_compile_definitions(drivers PUBLIC
-        ${BOARD_DEF}
-        ${PLATFORM_DEF}=1
-        HDMI_PIO_AUDIO=1
-    )
-    target_compile_definitions(drivers PRIVATE
-        PSRAM_MAX_FREQ_MHZ=${PSRAM_SPEED}
-    )
-    pico_generate_pio_header(drivers ${CMAKE_CURRENT_LIST_DIR}/drivers/audio_i2s.pio)
-    target_link_libraries(drivers
-        pico_stdlib
-        hardware_dma
-        hardware_pio
-        hardware_pwm
-        hardware_spi
-        hardware_gpio
-        hardware_clocks
-        hardware_irq
-        hardware_vreg
-        hardware_exception
-        hardware_watchdog
-        frank_hdmi_sound
-    )
-
-elseif(HDMI_DRIVER STREQUAL "VGA_HSTX")
-    # --- VGA_HSTX: DispHSTX library (VGA via HSTX) + I2S audio ---
-    add_subdirectory(drivers/disphstx)
-
-    add_library(drivers
-        drivers/HDMI_vga_hstx.c
-        drivers/crash_handler.c
-        drivers/audio.c
-        drivers/audio_i2s_opt.S
-        drivers/pwm_audio/pwm_audio.c
-        drivers/psram_init.c
-        drivers/psram_allocator.c
-        drivers/dlmalloc.c
-        drivers/uart_logging.c
-    )
-
-    target_include_directories(drivers PUBLIC drivers drivers/pwm_audio src)
-    target_compile_definitions(drivers PUBLIC
-        ${BOARD_DEF}
-        ${PLATFORM_DEF}=1
-        VGA_HSTX=1
-    )
-    target_compile_definitions(drivers PRIVATE
-        PSRAM_MAX_FREQ_MHZ=${PSRAM_SPEED}
-    )
-    pico_generate_pio_header(drivers ${CMAKE_CURRENT_LIST_DIR}/drivers/audio_i2s.pio)
-    target_link_libraries(drivers
-        pico_stdlib
-        pico_multicore
-        hardware_dma
-        hardware_pio
-        hardware_pwm
-        hardware_spi
-        hardware_gpio
-        hardware_clocks
-        hardware_irq
-        hardware_vreg
-        hardware_exception
-        hardware_watchdog
-        disphstx
-    )
-
-elseif(HDMI_DRIVER STREQUAL "COMPOSITE")
-    # --- COMPOSITE: Software composite TV (PAL/NTSC) + I2S audio ---
-    add_library(tv_driver STATIC
-        drivers/tv/tv-software.c
-        drivers/tv/graphics.c
-    )
-    target_include_directories(tv_driver PUBLIC drivers drivers/tv)
-    set(_tv_include_flags
-        "-include ${CMAKE_CURRENT_SOURCE_DIR}/drivers/tv/tv_rename.h"
-        "-include ${CMAKE_CURRENT_SOURCE_DIR}/drivers/tv/tv_mem.h"
-    )
-    string(JOIN " " _tv_include_flags_str ${_tv_include_flags})
-    set_source_files_properties(
-        drivers/tv/tv-software.c
-        drivers/tv/graphics.c
-        PROPERTIES
-        COMPILE_FLAGS "${_tv_include_flags_str}"
-    )
-    target_compile_options(tv_driver PRIVATE
-        -Wno-error
-        -Wno-incompatible-pointer-types
-        -Wno-all
-        -fno-tree-loop-distribute-patterns
-        -fno-builtin-memset
-        -fno-builtin-memcpy
-    )
-    target_compile_definitions(tv_driver PUBLIC TV_BASE_PIN=${TV_PIN} ${PLATFORM_DEF}=1)
-    target_link_libraries(tv_driver
-        pico_stdlib
-        pico_multicore
-        hardware_dma
-        hardware_pio
-        hardware_clocks
-    )
-
-    add_library(drivers
-        drivers/HDMI_tv.c
-        drivers/crash_handler.c
-        drivers/audio.c
-        drivers/audio_i2s_opt.S
-        drivers/pwm_audio/pwm_audio.c
-        drivers/psram_init.c
-        drivers/psram_allocator.c
-        drivers/dlmalloc.c
-        drivers/uart_logging.c
-    )
-
-    target_include_directories(drivers PUBLIC drivers drivers/pwm_audio src)
-    target_compile_definitions(drivers PUBLIC
-        ${BOARD_DEF}
-        ${PLATFORM_DEF}=1
-        VIDEO_COMPOSITE=1
-    )
-    target_compile_definitions(drivers PRIVATE
-        PSRAM_MAX_FREQ_MHZ=${PSRAM_SPEED}
-    )
-    pico_generate_pio_header(drivers ${CMAKE_CURRENT_LIST_DIR}/drivers/audio_i2s.pio)
-    target_link_libraries(drivers
-        pico_stdlib
-        pico_multicore
-        hardware_dma
-        hardware_pio
-        hardware_pwm
-        hardware_spi
-        hardware_gpio
-        hardware_clocks
-        hardware_irq
-        hardware_vreg
-        hardware_exception
-        hardware_watchdog
-        tv_driver
-    )
-
+# version.txt holds "MAJOR MINOR" (release.sh writes it): "2 0" is 2.00
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_LIST_DIR}/version.txt)
+file(READ "${CMAKE_CURRENT_LIST_DIR}/version.txt" CPC_VERSION_RAW)
+string(STRIP "${CPC_VERSION_RAW}" CPC_VERSION_RAW)
+string(REGEX REPLACE "[ \t.]+" ";" CPC_VERSION_PARTS "${CPC_VERSION_RAW}")
+list(GET CPC_VERSION_PARTS 0 CPC_VERSION_MAJOR)
+list(GET CPC_VERSION_PARTS 1 CPC_VERSION_MINOR)
+math(EXPR CPC_VERSION_MINOR "${CPC_VERSION_MINOR}")
+if(CPC_VERSION_MINOR LESS 10)
+    set(CPC_VERSION "${CPC_VERSION_MAJOR}.0${CPC_VERSION_MINOR}")
 else()
-    # --- HDMI_PIO: original PIO HDMI driver (I2S audio) ---
-    add_library(drivers
-        drivers/HDMI.c
-        drivers/hdmi_scanline.S
-        drivers/HDMI_vga.c
-        drivers/test_pins.c
-        drivers/crash_handler.c
-        drivers/audio.c
-        drivers/audio_i2s_opt.S
-        drivers/pwm_audio/pwm_audio.c
-        drivers/psram_init.c
-        drivers/psram_allocator.c
-        drivers/dlmalloc.c
-        drivers/uart_logging.c
-    )
-
-    target_include_directories(drivers PUBLIC drivers drivers/pwm_audio src)
-    target_compile_definitions(drivers PUBLIC
-        ${BOARD_DEF}
-        ${PLATFORM_DEF}=1
-        HDMI_PIO=1
-    )
-    target_compile_definitions(drivers PRIVATE
-        PSRAM_MAX_FREQ_MHZ=${PSRAM_SPEED}
-    )
-    pico_generate_pio_header(drivers ${CMAKE_CURRENT_LIST_DIR}/drivers/audio_i2s.pio)
-    target_link_libraries(drivers
-        pico_stdlib
-        hardware_dma
-        hardware_pio
-        hardware_pwm
-        hardware_spi
-        hardware_gpio
-        hardware_clocks
-        hardware_irq
-        hardware_vreg
-        hardware_exception
-        hardware_watchdog
-    )
+    set(CPC_VERSION "${CPC_VERSION_MAJOR}.${CPC_VERSION_MINOR}")
 endif()
+message(STATUS "frank-cpc ${CPC_VERSION}: ${FRANK_BOARD} (${FRANK_BOARD_NAME}), ${FRANK_VIDEO_OUT}, ${CPC_MHZ} MHz, console ${FRANK_CONSOLE}")
 
-set_source_files_properties(drivers/dlmalloc.c PROPERTIES COMPILE_DEFINITIONS
-    "ONLY_MSPACES=1;HAVE_MMAP=0;HAVE_MORECORE=0;NO_MALLOC_STATS=1;USE_LOCKS=0;ABORT_ON_ASSERT_FAILURE=0;MALLOC_FAILURE_ACTION=;LACKS_SYS_MMAN_H=1;LACKS_UNISTD_H=1;LACKS_SYS_PARAM_H=1")
+# a failed allocation returns NULL (the engine checks), no panic nobody sees
+add_compile_definitions(PICO_MALLOC_PANIC=0)
 
+pico_sdk_init()
+add_subdirectory(${FRANK_SDK} frank-sdk)
+
+# ── the emulation: Caprice32, the cpc4x adapter, the media ───────────────────
 set(CAP32_ENGINE
     src/cap32/z80.cpp
     src/cap32/cap32.cpp
@@ -366,7 +144,7 @@ set(CAP32_ENGINE
     src/cpc_ipf_io.c
 )
 
-# capsimg library (CAPS/IPF disk image support)
+# capsimg (CAPS/IPF disc images)
 set(CAPSIMG_SOURCES
     src/capsimg/Core/BitBuffer.cpp
     src/capsimg/Core/BaseFile.cpp
@@ -391,94 +169,57 @@ set(CAPSIMG_SOURCES
     src/capsimg/CAPSImg/stdafx.cpp
 )
 
-set(CPC_PLATFORM
-    src/tape_rec.c
-    src/tape_gpio.c
-)
-
+# ── the frank port layer, on frank-sdk ───────────────────────────────────────
 set(PICO_PORT
-    src/Pico/main.c
-    src/Pico/platform.c
-    src/Pico/cpc_settings.c
-    src/Pico/cpc_loader.c
-    src/Pico/cpc_tape_loader.c
-    src/Pico/cpc_ui.c
-    src/Pico/cpc_autotype.c
-    src/Pico/cpc_serial_console.c
-    src/Pico/cpc_boot.c
-    src/Pico/ui_draw.c
-    src/Pico/ui_font.c
+    src/frank/main.c            # boot, console, the frame loop
+    src/frank/cpc_video.c       # the CPC's framebuffers and palette on frank-sdk's video output
+    src/frank/cpc_audio.c       # the AY -> frank_audio, the pacing
+    src/frank/cpc_input.c       # keyboards and pads -> the CPC's matrix, hotkeys, typing
+    src/frank/cpc_media.c       # discs, tapes, cartridges, snapshots from the SD card
+    src/frank/cpc_settings.c    # settings, cpc.ini, the clocks guard
+    # the firmware UI: the welcome screen, the file browser, the settings
+    src/frank/ui_gfx.c
+    src/frank/ui_key.c
+    src/frank/ui_shell.c
+    src/frank/ui_files.c
+    src/frank/ui_menu.c
 )
 
-set(CPC_STUBS
-    src/printer.c
-    src/dialogs.c
-)
-
-add_executable(frank-cpc
-    ${CAP32_ENGINE}
-    ${CAPSIMG_SOURCES}
-    ${CPC_PLATFORM}
-    ${PICO_PORT}
-    ${CPC_STUBS}
-)
+add_executable(frank-cpc ${CAP32_ENGINE} ${CAPSIMG_SOURCES} ${PICO_PORT})
 
 target_include_directories(frank-cpc PRIVATE
     src
     src/cap32
-    src/Pico
+    src/frank
     src/capsimg/Core
     src/capsimg/CAPSImg
     src/capsimg/Codec
     src/capsimg/LibIPF
     src/capsimg/Device
-    drivers
-    drivers/pwm_audio
-    drivers/fatfs
-    drivers/sdcard
-    drivers/ps2
-    drivers/nespad
 )
 
 target_compile_definitions(frank-cpc PRIVATE
-    ${BOARD_DEF}
-    ${PLATFORM_DEF}=1
+    FRANK_CPU_MHZ=${CPC_MHZ}
+    FRANK_VREG=${CPC_VREG}
+    CPC_VERSION="${CPC_VERSION}"
+    CPC_BOARD_ID="${FRANK_BOARD}"
+    CPC_BOARD_NAME="${FRANK_BOARD_NAME}"
     PICO_BUILD=1
     PICO_ON_DEVICE=1
-    CPU_CLOCK_MHZ=${CPU_SPEED}
-    CPU_VOLTAGE=${CPU_VOLTAGE}
-    PSRAM_MAX_FREQ_MHZ=${PSRAM_SPEED}
-    FLASH_MAX_FREQ_MHZ=${FLASH_SPEED}
     LSB_FIRST=1
-    FRANK_CPC_VERSION=\"${FRANK_CPC_VERSION_STR}\"
-    SDCARD_PIN_SPI0_CS=${SD_CS}
-    SDCARD_PIN_SPI0_SCK=${SD_SCK}
-    SDCARD_PIN_SPI0_MOSI=${SD_MOSI}
-    SDCARD_PIN_SPI0_MISO=${SD_MISO}
+    # the sound rings: the PSG hands over 1024 frames (23 ms) at a time
+    FRANK_AUDIO_RING=4096
+    FRANK_HDMI_AUDIO_RING=4096
+    # no 640x480 line buffers: the picture is 320x240
+    FRANK_VIDEO_NO_HIRES=1
+    FRANK_CONSOLE_LINE=256
+    # core 1 runs only the video output's interrupt (~C core1~: 188 bytes used on M2)
+    FRANK_CORE1_STACK=4096
 )
 
-if(HDMI_DRIVER STREQUAL "HDMI_PIO_AUDIO")
-    target_compile_definitions(frank-cpc PRIVATE HDMI_PIO_AUDIO=1)
-    target_include_directories(frank-cpc PRIVATE frank-hdmi-sound/src)
-elseif(HDMI_DRIVER STREQUAL "VGA_HSTX")
-    target_compile_definitions(frank-cpc PRIVATE VGA_HSTX=1)
-elseif(HDMI_DRIVER STREQUAL "COMPOSITE")
-    target_compile_definitions(frank-cpc PRIVATE VIDEO_COMPOSITE=1)
-    target_link_libraries(frank-cpc tv_driver)
-endif()
-
-if(USB_HID_ENABLED)
-    target_include_directories(frank-cpc PRIVATE drivers/usbhid)
-endif()
-
-# Z0: SD card pins are above GPIO 28 — requires SPI1 instead of SPI0
-if(PLATFORM STREQUAL "z0")
-    target_compile_definitions(frank-cpc PRIVATE SDCARD_SPI_BUS=spi1)
-    target_link_libraries(frank-cpc hardware_spi)
-endif()
-
 target_compile_options(frank-cpc PRIVATE
-    -O3
+    -O2
+    -ffunction-sections -fdata-sections
     -fno-strict-aliasing
     -Wno-unused-parameter
     -Wno-unused-variable
@@ -491,52 +232,32 @@ target_compile_options(frank-cpc PRIVATE
     -Wno-incompatible-pointer-types
 )
 
-# Hot engine files already get -O3 from global setting
+# the hot engine files: the Z80, the CRTC and its renderer, the PSG
 set_source_files_properties(
     src/cap32/z80.cpp
     src/cap32/crtc.cpp
     src/cap32/psg.cpp
     src/cap32/cap32.cpp
+    src/cap32/asic.cpp
     src/cap32/tape_fastload.cpp
     src/cpc_adapter.cpp
-    PROPERTIES COMPILE_FLAGS "-O3"
+    PROPERTIES COMPILE_OPTIONS "-O3"
 )
+# code core 1 runs from SRAM must not become calls to memcpy in flash
+set_source_files_properties(src/frank/cpc_video.c
+    PROPERTIES COMPILE_OPTIONS "-fno-tree-loop-distribute-patterns")
 
-# capsimg library: suppress warnings from legacy code
-set_source_files_properties(${CAPSIMG_SOURCES}
-    PROPERTIES COMPILE_FLAGS
-    "-Wno-old-style-cast -Wno-zero-as-null-pointer-constant -Wno-parentheses -Wno-reorder -Wno-class-memaccess -Wno-narrowing -Wno-missing-field-initializers -Wno-delete-non-virtual-dtor"
-)
+# capsimg: legacy code's warnings
+set_source_files_properties(${CAPSIMG_SOURCES} PROPERTIES COMPILE_OPTIONS
+    "-Wno-old-style-cast;-Wno-zero-as-null-pointer-constant;-Wno-parentheses;-Wno-reorder;-Wno-class-memaccess;-Wno-narrowing;-Wno-missing-field-initializers;-Wno-delete-non-virtual-dtor")
 
 target_link_libraries(frank-cpc
-    pico_stdlib
-    pico_multicore
-    hardware_spi
-    hardware_dma
-    hardware_pio
-    hardware_pwm
-    hardware_irq
-    hardware_vreg
-    hardware_clocks
-    sdcard
-    fatfs
-    drivers
-    ps2_driver
-    nespad
+    pico_stdlib pico_multicore hardware_dma hardware_pio hardware_clocks hardware_sync
+    frank_video frank_audio frank_storage frank_input
 )
 
-if(USB_HID_ENABLED)
-    target_link_libraries(frank-cpc usbhid)
-endif()
-
-# Dev builds (USB_HID off) use USB CDC stdio for printf; release (USB_HID on)
-# disables it because USB HID needs exclusive use of the controller.
-pico_enable_stdio_uart(frank-cpc 0)
-if(USB_HID_ENABLED)
-    pico_enable_stdio_usb(frank-cpc 0)
-else()
-    pico_enable_stdio_usb(frank-cpc 1)
-endif()
-
-pico_add_extra_outputs(frank-cpc)
-target_link_options(frank-cpc PRIVATE -Xlinker --print-memory-usage --data-sections --function-sections)
+# frank-sdk: the platform, the console, the image
+frank_firmware(frank-cpc NAME ${CPC_IMAGE})
+# SRAM: the Z80 (98 KB, .time_critical), the two frames (150 KB), the RAM
+# shadow and the ROMs take most of it; the main stack needs far less than 32 KB
+frank_linker_script(frank-cpc STACK_KB 16)

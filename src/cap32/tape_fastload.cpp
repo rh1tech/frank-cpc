@@ -11,7 +11,7 @@
 
 #include "tape_fastload.h"
 
-#include "Pico/cpc_settings.h"
+#include "cpc_settings.h"
 #include "cap32.h"
 #include "tape.h"
 #include "z80.h"

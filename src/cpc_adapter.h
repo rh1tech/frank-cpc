@@ -12,6 +12,11 @@
 
 #include <stdint.h>
 
+/* the picture: 320x240, 8-bit, palette entries 0..31 the CPC's colours,
+ * 32..254 the CPC Plus's raster colours, 255 black */
+#define CPC_FB_WIDTH 320
+#define CPC_FB_HEIGHT 240
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -42,6 +47,13 @@ int cpc_disk_insert(int drive, const char *path);
 void cpc_disk_eject(int drive);
 int cpc_disk_is_inserted(int drive);
 const char *cpc_disk_filename(int drive);
+/* The CPC wrote to the disc in the drive (a DSK, not an IPF). */
+int cpc_disk_altered(int drive);
+/* The disc back to its file on the card (extended DSK). 0 on success. */
+int cpc_disk_save(int drive);
+/* What starts the disc: 1 and the program's name in out (RUN"name),
+ * 2 for a CP/M disc (|CPM), 0 for nothing found. */
+int cpc_disk_autorun(int drive, char *out, int n);
 
 /* Tape operations. Returns 0 on success. */
 int cpc_tape_insert(const char *path);
@@ -79,7 +91,8 @@ void cpc_set_speed(unsigned int speed);     /* 1..32 (×25 = percent) */
 void cpc_set_limit_speed(int enabled);      /* 0=unlimited, 1=cap to speed */
 void cpc_set_snd_enabled(int enabled);      /* 0=off, 1=on */
 void cpc_set_snd_volume(unsigned int vol);  /* 0..100 */
-void cpc_set_snd_stereo(unsigned int mode); /* 0=mono, 1=stereo */
+void cpc_set_snd_stereo(unsigned int mode); /* 0=mono, 1=stereo: at once */
+void cpc_apply_speed(unsigned int speed);   /* cpc_set_speed, at once */
 
 /* Re-calculate audio level tables (e.g. after volume change). */
 void cpc_audio_reinit_volume(void);
@@ -87,6 +100,15 @@ void cpc_audio_reinit_volume(void);
 /* Apply green monitor filter to the hardware palette.
  * green=1: convert all colours to green luminance; green=0: restore normal. */
 void cpc_apply_green_monitor(int green);
+
+/* A formatted, empty data-format disc (40 tracks, 9 sectors) at path. 0 on success. */
+int CreateBlankDsk(const char *path);
+
+/* The firmware ROMs back in their slots (after a cartridge). */
+void cpc_roms_restore(void);
+
+/* The firmware ROM's character set (8x8, 256 characters), or NULL. */
+const uint8_t *cpc_rom_font(void);
 
 /* Palette: get current CPC hardware palette as RGB888 values.
  * Returns 32 entries (27 CPC colours + padding). */

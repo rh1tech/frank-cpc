@@ -33,7 +33,9 @@ extern t_FDC FDC;
 
 #define MAX_TRACK_SIZE 6144
 
-static byte pbGPBuffer[MAX_TRACK_SIZE];
+/* the format command's sector IDs: 4 bytes a sector, at most 255 sectors
+ * (FDC.command[CMD_H] << 2), not a track's worth */
+static byte pbGPBuffer[1024];
 
 /* Runtime FDC trace: set via serial console */
 int fdc_trace_enabled = 0;

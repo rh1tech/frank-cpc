@@ -27,12 +27,11 @@
 
 /* Pico SDK / driver headers (C) */
 extern "C" {
-#include "board_config.h"
 #include "psram_allocator.h"
-#include "crash_handler.h"
+#include "frank/platform.h"
 #include "ff.h"
-#include "Pico/cpc_loader.h"
-#include "Pico/cpc_settings.h"
+#include "cpc_settings.h"
+#include "cpc_media.h"
 }
 
 /* Live palette RGB values maintained by ASIC/Gate Array rendering */
@@ -82,14 +81,16 @@ FILE *pfoDebug = nullptr;
 
 /* Sound buffer */
 #define SND_BUFFER_SIZE 4096
-static byte snd_buffer_storage[SND_BUFFER_SIZE];
+static byte snd_buffer_storage[SND_BUFFER_SIZE] __attribute__((aligned(4)));
 byte *pbSndBuffer = snd_buffer_storage;
 byte *pbSndBufferEnd = snd_buffer_storage + SND_BUFFER_SIZE;
 
 /* Audio output ring: collect samples from PSG, then push to platform */
-#define AUDIO_OUT_MAX 2048
-static int16_t audio_out_buf[AUDIO_OUT_MAX];
+/* the PSG's block, filtered in place (no second buffer: SRAM is short) */
+#define AUDIO_OUT_MAX (SND_BUFFER_SIZE / 2)
+#define audio_out_buf ((int16_t *)snd_buffer_storage)
 static int audio_out_count = 0;
+static int audio_mono = 0;
 
 /* Direct render target: scanline callback writes here.
  * Platform sets this to point into the back screen buffer. */
@@ -155,11 +156,12 @@ void Calculate_Level_Tables();
  * in SRAM eliminates PSRAM latency on every ROM fetch. */
 static byte rom_buffer_sram[32768] __attribute__((aligned(4)));
 static byte amsdos_rom_sram[16384] __attribute__((aligned(4)));
-static byte mf2_rom[8192] __attribute__((aligned(4)));
+static byte *mf2_rom = nullptr;   /* PSRAM: read only while the Multiface is paged in */
 static byte *mf2_ram = nullptr;
 static byte *rom_buffer = rom_buffer_sram;
 static byte *amsdos_rom = amsdos_rom_sram;
 static bool mf2_rom_loaded = false;
+static bool amsdos_loaded = false;
 
 static int load_rom_file(const char *path, byte *dest, int max_size) {
     FIL f;
@@ -171,6 +173,8 @@ static int load_rom_file(const char *path, byte *dest, int max_size) {
 }
 
 static int load_mf2_rom(void) {
+    if (!mf2_rom) mf2_rom = (byte *)psram_malloc(8192);
+    if (!mf2_rom) return -1;
     FIL f;
     if (f_open(&f, "/cpc/rom/mf2.rom", FA_READ) != FR_OK) {
         printf("cpc_adapter: mf2.rom not found\n");
@@ -178,9 +182,9 @@ static int load_mf2_rom(void) {
     }
 
     UINT br = 0;
-    f_read(&f, mf2_rom, sizeof(mf2_rom), &br);
+    f_read(&f, mf2_rom, 8192, &br);
     f_close(&f);
-    if (br < sizeof(mf2_rom)) {
+    if (br < 8192) {
         printf("cpc_adapter: mf2.rom too small (%u bytes)\n", (unsigned)br);
         return -1;
     }
@@ -234,6 +238,7 @@ static int load_roms(void) {
 
     /* Load AMSDOS ROM */
     if (load_rom_file("/cpc/rom/amsdos.rom", amsdos_rom, 16384) >= 8192) {
+        amsdos_loaded = true;
         memmap_ROM[7] = amsdos_rom;
         printf("ROM: loaded amsdos.rom\n");
     }
@@ -270,7 +275,7 @@ static int load_dsk(t_drive *drive, const char *path) {
 
     for (unsigned int t = 0; t < drive->tracks; t++) {
         for (unsigned int s = 0; s < num_sides; s++) {
-            crash_handler_feed();
+            frank_watchdog_feed();
             dword track_size;
             if (is_extended) {
                 track_size = ((dword)dsk_header.track_size[t * num_sides + s]) * 256;
@@ -493,10 +498,6 @@ static void flush_audio(void) {
      * alpha=3/4 → fc ≈ 9.7 kHz — gentle roll-off, removes harshness
      * without muffling. HDMI gets an additional 2 poles for more filtering. */
     static int32_t lp1_l = 0, lp1_r = 0;
-#ifdef HDMI_PIO_AUDIO
-    static int32_t lp2_l = 0, lp2_r = 0;
-    static int32_t lp3_l = 0, lp3_r = 0;
-#endif
     for (int i = 0; i < frames; ++i) {
         /* Step 1: reduce each PSG channel's contribution by 40% */
         int32_t l = (int32_t)src[i * 2]     * 3 / 5;
@@ -512,18 +513,10 @@ static void flush_audio(void) {
         lp1_r += ((r - lp1_r) * 31) / 32;
         l = lp1_l;
         r = lp1_r;
-#ifdef HDMI_PIO_AUDIO
-        /* HDMI: 2 more poles at alpha=1/2 for total 3-pole LPF */
-        lp2_l += (l - lp2_l) >> 1;
-        lp2_r += (r - lp2_r) >> 1;
-        lp3_l += (lp2_l - lp3_l) >> 1;
-        lp3_r += (lp2_r - lp3_r) >> 1;
-        l = lp3_l >> 2;
-        r = lp3_r >> 2;
-#endif
         /* Step 2: boost the final mixed output by 55% */
         l = l * 31 / 20;
         r = r * 31 / 20;
+        if (audio_mono) l = r = (l + r) / 2;
         /* Clamp to int16 range */
         if (l >  32767) l =  32767;
         if (l < -32768) l = -32768;
@@ -543,9 +536,8 @@ void ga_memory_manager();
 
 extern "C" {
 
-/* Platform audio functions (from main.c) */
+/* the sound output (frank/cpc_audio.c) */
 extern unsigned audio_ring_push_stereo(const int16_t *samples, unsigned count);
-extern unsigned audio_ring_push_mono(const int16_t *samples, unsigned count);
 
 int cpc_engine_init(void) {
     /* Allocate large structures in PSRAM (too big for internal RAM) */
@@ -579,19 +571,18 @@ int cpc_engine_init(void) {
     CPC.jumpers = 0x1e;
     CPC.scr_bpp = 8;
     CPC.snd_enabled = 1;
-#ifdef HDMI_PIO_AUDIO
-    CPC.snd_playback_rate = 5;   /* 32000 Hz — matches HDMI audio rate exactly */
-#else
-    CPC.snd_playback_rate = 2;   /* 44100 Hz (index into freq_table) */
-#endif
+    CPC.snd_playback_rate = 2;   /* 44100 Hz (index into freq_table): every output's rate */
     CPC.snd_bits = 1;            /* 16-bit */
-    CPC.snd_stereo = 1;         /* stereo */
+    CPC.snd_stereo = 1;         /* stereo, always (cpc_set_snd_stereo) */
     CPC.snd_volume = 100;  /* full volume — matches real CPC analog output level */
     CPC.snd_buffersize = SND_BUFFER_SIZE;
     CPC.snd_bufferptr = pbSndBuffer;
     CPC.snd_ready = true;
     CPC.max_tracksize = 6144;
     CPC.limit_speed = 1;
+
+    /* the settings (model, RAM, CRTC, jumpers, speed, sound) over the defaults */
+    cpc_settings_apply_engine();
 
     /* Rendering: CRTC writes into scanline_buf (internal RAM) one line at a time.
      * The scanline_complete callback copies each line into cpc_fb. */
@@ -739,7 +730,7 @@ void cpc_engine_run_frame(void) {
             flush_audio();
             audio_ring_push_stereo(audio_out_buf, audio_out_count);
         }
-        crash_handler_feed();
+        frank_watchdog_feed();
     } while (exit_code != EC_FRAME_COMPLETE);
 
     /* Flush deferred ASIC palette changes and draw CPC Plus sprites */
@@ -796,6 +787,139 @@ int cpc_disk_is_inserted(int drive) {
 const char *cpc_disk_filename(int drive) {
     t_drive *d = (drive == 0) ? &driveA : &driveB;
     return d->filename[0] ? d->filename : nullptr;
+}
+
+int cpc_disk_altered(int drive) {
+    t_drive *d = (drive == 0) ? &driveA : &driveB;
+    return d->tracks > 0 && d->altered && !cpc_is_ipf_file(d->filename);
+}
+
+/* The drive's disc back to its file, as an extended DSK (caprice32's
+ * dsk_save): every formatted track, its header rebuilt from the sectors. */
+int cpc_disk_save(int drive) {
+    t_drive *d = (drive == 0) ? &driveA : &driveB;
+    if (!d->tracks || !d->filename[0] || cpc_is_ipf_file(d->filename)) return -1;
+    static t_DSK_header dh;
+    static t_track_header th;
+    std::memset(&dh, 0, sizeof(dh));
+    std::memcpy(dh.id, "EXTENDED CPC DSK File\r\nDisk-Info\r\n", sizeof(dh.id));
+    std::memcpy(dh.unused1, "frank-cpc\r\n   ", sizeof(dh.unused1));
+    dh.tracks = (unsigned char)d->tracks;
+    dh.sides = (unsigned char)(d->sides + 1);
+    int pos = 0;
+    for (unsigned t = 0; t < d->tracks; t++)
+        for (unsigned s = 0; s <= d->sides; s++, pos++) {
+            const t_track *trk = &d->track[t][s];
+            if (!trk->sectors) continue;
+            dword size = 0x100;
+            for (unsigned k = 0; k < trk->sectors && k < DSK_SECTORMAX; k++)
+                size += t_sector_getTotalSize(&trk->sector[k]);
+            dh.track_size[pos] = (unsigned char)((size + 0xFF) >> 8);
+        }
+    FIL f;
+    if (f_open(&f, d->filename, FA_CREATE_ALWAYS | FA_WRITE) != FR_OK) return -1;
+    UINT bw;
+    bool ok = f_write(&f, &dh, 256, &bw) == FR_OK && bw == 256;
+    pos = 0;
+    for (unsigned t = 0; ok && t < d->tracks; t++)
+        for (unsigned s = 0; ok && s <= d->sides; s++, pos++) {
+            t_track *trk = &d->track[t][s];
+            if (!trk->sectors) continue;
+            frank_watchdog_feed();
+            std::memset(&th, 0, sizeof(th));
+            std::memcpy(th.id, "Track-Info\r\n", sizeof(th.id));
+            th.track = (unsigned char)t;
+            th.side = (unsigned char)s;
+            th.bps = 2;
+            th.sectors = (unsigned char)trk->sectors;
+            th.gap3 = 0x4E;
+            th.filler = 0xE5;
+            dword size = 0x100;
+            for (unsigned k = 0; k < trk->sectors && k < DSK_SECTORMAX; k++) {
+                const dword ts = t_sector_getTotalSize(&trk->sector[k]);
+                std::memcpy(&th.sector[k][0], trk->sector[k].CHRN, 4);
+                std::memcpy(&th.sector[k][4], trk->sector[k].flags, 2);
+                th.sector[k][6] = (unsigned char)(ts & 0xFF);
+                th.sector[k][7] = (unsigned char)(ts >> 8);
+                size += ts;
+            }
+            ok = f_write(&f, &th, 256, &bw) == FR_OK && bw == 256;
+            for (unsigned k = 0; ok && k < trk->sectors && k < DSK_SECTORMAX; k++) {
+                const dword ts = t_sector_getTotalSize(&trk->sector[k]);
+                ok = f_write(&f, trk->sector[k].data, ts, &bw) == FR_OK && bw == ts;
+            }
+            /* the track's 256-byte granule */
+            static const byte zero[256] = {0};
+            const dword pad = ((size + 0xFF) & ~0xFFu) - size;
+            if (ok && pad) ok = f_write(&f, zero, pad, &bw) == FR_OK && bw == pad;
+        }
+    if (f_close(&f) != FR_OK) ok = false;
+    if (ok) d->altered = 0;
+    printf("cpc_adapter: drive %c saved to %s%s\n", 'A' + drive, d->filename, ok ? "" : " FAILED");
+    return ok ? 0 : -1;
+}
+
+/* What starts the disc in the drive: its AMSDOS catalogue's program
+ * (DISC or DISK first, then the only or first BASIC file, then the first
+ * binary or file without a type), or CP/M on a system-format disc.
+ * Returns 1 with the name in out, 2 for |CPM, 0 for nothing. */
+static const t_sector *find_sector(const t_track *trk, unsigned char id) {
+    for (unsigned k = 0; k < trk->sectors && k < DSK_SECTORMAX; k++)
+        if (trk->sector[k].CHRN[2] == id) return &trk->sector[k];
+    return nullptr;
+}
+
+int cpc_disk_autorun(int drive, char *out, int n) {
+    t_drive *d = (drive == 0) ? &driveA : &driveB;
+    if (!d->tracks || !d->track[0][0].sectors) return 0;
+    const unsigned char first = d->track[0][0].sector[0].CHRN[2] & 0xC0;
+    unsigned dir_track = 0;
+    unsigned char base = 0xC1;
+    if (first == 0x40) { dir_track = 2; base = 0x41; }       /* system (vendor) format */
+    else if (first == 0x00) { dir_track = 1; base = 0x01; }  /* IBM format */
+    if (dir_track >= d->tracks) return 0;
+    const t_track *trk = &d->track[dir_track][0];
+    int best = -1;
+    char best_name[9] = {0};
+    int bas_count = 0;
+    for (unsigned sec = 0; sec < 4; sec++) {
+        const t_sector *sp = find_sector(trk, (unsigned char)(base + sec));
+        if (!sp || !sp->data) continue;
+        for (int e = 0; e < 16; e++) {
+            const byte *de = sp->data + e * 32;
+            if (de[0] != 0 || de[12] != 0) continue;   /* user 0, the first extent */
+            char name[9], ext[4];
+            int k;
+            for (k = 0; k < 8; k++) name[k] = (char)(de[1 + k] & 0x7F);
+            name[8] = 0;
+            for (k = 7; k >= 0 && name[k] == ' '; k--) name[k] = 0;
+            for (k = 0; k < 3; k++) ext[k] = (char)(de[9 + k] & 0x7F);
+            ext[3] = 0;
+            if (!name[0] || (unsigned char)name[0] < 0x21) continue;
+            bool printable = true;
+            for (k = 0; name[k]; k++)
+                if ((unsigned char)name[k] < 0x20 || name[k] == '"') printable = false;
+            if (!printable) continue;
+            int rank;
+            const bool bas = !std::strcmp(ext, "BAS"), bin = !std::strcmp(ext, "BIN"), none = !std::strcmp(ext, "   ");
+            if (!bas && !bin && !none) continue;
+            if (bas) bas_count++;
+            if (!std::strcmp(name, "DISC") || !std::strcmp(name, "DISK")) rank = 0;
+            else if (bas) rank = 1;
+            else if (bin) rank = 2;
+            else rank = 3;
+            if (best < 0 || rank < best) {
+                best = rank;
+                std::memcpy(best_name, name, sizeof(best_name));
+            }
+        }
+    }
+    (void)bas_count;
+    if (best >= 0) {
+        snprintf(out, (size_t)n, "%s", best_name);
+        return 1;
+    }
+    return base == 0x41 ? 2 : 0;
 }
 
 int cpc_tape_insert(const char *path) {
@@ -1083,7 +1207,14 @@ void cpc_set_snd_volume(unsigned int vol) {
 }
 
 void cpc_set_snd_stereo(unsigned int mode) {
-    CPC.snd_stereo = mode ? 1 : 0;
+    /* the PSG always renders stereo (flush_audio reads frames of two
+     * samples); mono is its two channels mixed there */
+    audio_mono = mode ? 0 : 1;
+}
+
+void cpc_apply_speed(unsigned int speed) {
+    cpc_set_speed(speed);
+    InitAYCounterVars();   /* the PSG's samples per Z80 cycle follow the speed */
 }
 
 void cpc_audio_reinit_volume(void) {
@@ -1091,21 +1222,26 @@ void cpc_audio_reinit_volume(void) {
 }
 
 void cpc_apply_green_monitor(int green) {
-    uint32_t rgb[32];
-    std::memcpy(rgb, cpc_rgb_table, sizeof(rgb));
-    if (green) {
-        for (int i = 0; i < 32; i++) {
-            unsigned r = (rgb[i] >> 16) & 0xFF;
-            unsigned g = (rgb[i] >>  8) & 0xFF;
-            unsigned b = (rgb[i]      ) & 0xFF;
-            unsigned lum = (r * 77 + g * 150 + b * 29) >> 8;
-            rgb[i] = lum << 8;
-        }
-    }
+    /* the monitor's tint is the video layer's (cpc_video.c): true colours here */
+    (void)green;
     for (int i = 0; i < 32; i++) {
-        graphics_set_palette((uint8_t)i, rgb[i]);
-        asic_dynamic_rgb[i] = rgb[i];
+        graphics_set_palette((uint8_t)i, cpc_rgb_table[i]);
+        asic_dynamic_rgb[i] = cpc_rgb_table[i];
     }
+}
+
+void cpc_roms_restore(void) {
+    /* a cartridge's pages took the ROM slots: the firmware's back */
+    pbROMlo = rom_buffer;
+    pbROMhi = rom_buffer + 16384;
+    memmap_ROM[0] = pbROMhi;
+    pbExpansionROM = pbROMhi;
+    if (amsdos_loaded) memmap_ROM[7] = amsdos_rom;
+}
+
+const uint8_t *cpc_rom_font(void) {
+    /* the firmware's character set: 256 characters of 8 bytes at &3800 */
+    return pbROMlo && rom_buffer[0x3800 + 'A' * 8 + 1] ? rom_buffer + 0x3800 : nullptr;
 }
 
 void cpc_get_palette_rgb(uint32_t *rgb32) {
@@ -1247,6 +1383,7 @@ int CreateBlankDsk(const char *path) {
 
     /* 40 tracks */
     for (int t = 0; t < 40; t++) {
+        frank_watchdog_feed();   /* 190 KB to the card: seconds, longer than the watchdog's */
         byte trk[256];
         std::memset(trk, 0, 256);
         std::memcpy(trk, "Track-Info\r\n", 12);
@@ -1290,7 +1427,7 @@ int cpc_screenshot_save(void) {
     /* On first call, scan directory to find highest existing number */
     if (screenshot_counter < 0) {
         screenshot_counter = 0;
-        DIR dir;
+        FFDIR dir;
         FILINFO fi;
         if (f_opendir(&dir, "/cpc/screenshot") == FR_OK) {
             while (f_readdir(&dir, &fi) == FR_OK && fi.fname[0]) {

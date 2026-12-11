@@ -341,7 +341,7 @@ byte ram_shadow[65536] __attribute__((aligned(4)));
 
 inline byte read_mem_no_watchpoint(word addr) {
   byte mf2_val;
-  if (__builtin_expect(addr < 0x4000 && cpc_mf2_read(addr, &mf2_val), 0)) {
+  if (__builtin_expect(addr < 0x4000 && (CPC.mf2 & MF2_RUNNING) && cpc_mf2_read(addr, &mf2_val), 0)) {
     return mf2_val;
   }
   return membank_read_fast[addr >> 14][addr & 0x3fff];
@@ -349,14 +349,14 @@ inline byte read_mem_no_watchpoint(word addr) {
 
 inline byte read_mem(word addr) {
   byte mf2_val;
-  if (__builtin_expect(addr < 0x4000 && cpc_mf2_read(addr, &mf2_val), 0)) {
+  if (__builtin_expect(addr < 0x4000 && (CPC.mf2 & MF2_RUNNING) && cpc_mf2_read(addr, &mf2_val), 0)) {
     return mf2_val;
   }
   return membank_read_fast[addr >> 14][addr & 0x3fff];
 }
 
 inline void write_mem_no_watchpoint(word addr, byte val) {
-  if (__builtin_expect(addr < 0x4000 && cpc_mf2_write(addr, val), 0)) {
+  if (__builtin_expect(addr < 0x4000 && (CPC.mf2 & MF2_RUNNING) && cpc_mf2_write(addr, val), 0)) {
     return;
   }
   byte *bank = membank_write[addr >> 14];
