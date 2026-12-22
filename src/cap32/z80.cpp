@@ -337,7 +337,7 @@ static byte cc_ex[256] = {
 /* Shadow copy of lower 64KB CPC RAM in internal SRAM.
  * read_mem reads from here (fast), write_mem writes to both shadow + PSRAM.
  * This eliminates PSRAM latency on Z80 opcode fetches. */
-byte ram_shadow[65536] __attribute__((aligned(4)));
+byte ram_shadow[65536] __attribute__((aligned(4), section(".emu_bss.ram_shadow")));   /* frank-cpc: lent to the menus (src/frank/cpc_mem.c) */
 
 inline byte read_mem_no_watchpoint(word addr) {
   byte mf2_val;
@@ -1057,9 +1057,9 @@ static inline uint32_t dwt_read(void) {
 }
 
 /* Forward declaration — defined after z80_execute for source ordering reasons */
-static inline __attribute__((always_inline, section(".time_critical.z80"))) void z80_execute_instruction();
+static inline __attribute__((always_inline, section(".emu_text.z80"))) void z80_execute_instruction();
 
-__attribute__((section(".time_critical.z80"))) int z80_execute()
+__attribute__((section(".emu_text.z80"))) int z80_execute()
 {
    while (true) {
       if (__builtin_expect((CPC.tape_motor) && (CPC.tape_play_button), 0)) {
@@ -1103,7 +1103,7 @@ __attribute__((section(".time_critical.z80"))) int z80_execute()
 
 
 
-static inline __attribute__((always_inline, section(".time_critical.z80"))) void z80_execute_instruction()
+static inline __attribute__((always_inline, section(".emu_text.z80"))) void z80_execute_instruction()
 {
       byte bOpCode = read_mem(_PC++);
       iCycleCount = cc_op[bOpCode];
@@ -1371,7 +1371,7 @@ static inline __attribute__((always_inline, section(".time_critical.z80"))) void
 
 
 
-__attribute__((section(".time_critical.z80"))) void z80_execute_pfx_cb_instruction()
+__attribute__((section(".emu_text.z80"))) void z80_execute_pfx_cb_instruction()
 {
    byte bOpCode;
 
@@ -1641,7 +1641,7 @@ __attribute__((section(".time_critical.z80"))) void z80_execute_pfx_cb_instructi
 
 
 
-__attribute__((section(".time_critical.z80"))) void z80_execute_pfx_dd_instruction()
+__attribute__((section(".emu_text.z80"))) void z80_execute_pfx_dd_instruction()
 {
    byte bOpCode;
 
@@ -1911,7 +1911,7 @@ __attribute__((section(".time_critical.z80"))) void z80_execute_pfx_dd_instructi
 
 
 
-__attribute__((section(".time_critical.z80"))) void z80_execute_pfx_ddcb_instruction()
+__attribute__((section(".emu_text.z80"))) void z80_execute_pfx_ddcb_instruction()
 {
    signed char o;
    byte bOpCode;
@@ -2182,7 +2182,7 @@ __attribute__((section(".time_critical.z80"))) void z80_execute_pfx_ddcb_instruc
 
 
 
-__attribute__((section(".time_critical.z80"))) void z80_execute_pfx_ed_instruction()
+__attribute__((section(".emu_text.z80"))) void z80_execute_pfx_ed_instruction()
 {
    byte bOpCode;
 
@@ -2452,7 +2452,7 @@ __attribute__((section(".time_critical.z80"))) void z80_execute_pfx_ed_instructi
 
 
 
-__attribute__((section(".time_critical.z80"))) void z80_execute_pfx_fd_instruction()
+__attribute__((section(".emu_text.z80"))) void z80_execute_pfx_fd_instruction()
 {
    byte bOpCode;
 
@@ -2722,7 +2722,7 @@ __attribute__((section(".time_critical.z80"))) void z80_execute_pfx_fd_instructi
 
 
 
-__attribute__((section(".time_critical.z80"))) void z80_execute_pfx_fdcb_instruction()
+__attribute__((section(".emu_text.z80"))) void z80_execute_pfx_fdcb_instruction()
 {
    signed char o;
    byte bOpCode;

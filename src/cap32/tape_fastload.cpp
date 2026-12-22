@@ -73,7 +73,7 @@ static void fast_forward_tape()
 
 } // namespace
 
-__attribute__((section(".time_critical.z80"))) int tape_try_fastload(void)
+__attribute__((section(".emu_text.z80"))) int tape_try_fastload(void)
 {
    if (!g_cpc_settings.fast_tape) {
       return 0;

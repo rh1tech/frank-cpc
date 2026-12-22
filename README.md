@@ -18,13 +18,15 @@ the [SPS Decoder Library](http://www.softpres.org/) (capsimg).
 
 | | |
 |---|---|
-| ![Welcome screen](screenshots/welcome.png) | ![Settings (F12)](screenshots/settings.png) |
-| ![File browser (F11)](screenshots/files.png) | ![BASIC boot screen](screenshots/screenshot1.jpg) |
-| ![Gameplay](screenshots/screenshot2.jpg) | ![Prince of Persia](screenshots/screenshot3.jpg) |
+| ![Welcome screen](screenshots/welcome.png) | ![File browser (F11)](screenshots/files.png) |
+| ![The menu (F12)](screenshots/menu.png) | ![Settings](screenshots/settings.png) |
+| ![BASIC boot screen](screenshots/screenshot1.jpg) | ![Prince of Persia](screenshots/screenshot3.jpg) |
 
-The firmware's own screens look like the CPC: MODE 1's blue paper and bright yellow pen,
-cyan and red the only other inks, the CPC's own character set (from the ROM on the card),
-and inverse video for the selection and the keys.
+The firmware's own screens are 640x480 in 256 colours and look like the CPC: MODE 1's
+blue paper and bright yellow pen, bright cyan, the CPC's own character set (from the ROM on
+the card), the selection in inverse video as its cursor, the 464's red, green and blue keys
+for a stripe. The welcome screen is a CPC 6128 and its CTM644 monitor turning in wireframe,
+as the CPC's 3D demos drew them.
 
 ## Boards
 
@@ -39,7 +41,8 @@ Every frank-sdk target with a picture. The board code is frank-sdk's:
 | `FZ` | FRANK Z0 | HDMI | TLV320, PCM5122 HAT, HDMI | PIO-USB |
 | `FN` | FRANK Nano | HDMI | HDMI | PIO-USB |
 | `Z0` | Waveshare RP2350-PiZero | HDMI (PIO) | PCM5122 HAT, I2S, PWM, HDMI | USB / PIO-USB, PS/2, NES |
-| `PC` | Olimex PICO-PC + Pico 2 | HDMI, VGA | PWM, HDMI | USB, PS/2, NES |
+| `PB` | FRANK PGA rev B (M2 pinout, one-pin composite) | HDMI, VGA, composite (one pin, 501 MHz) | I2S DAC, PWM, HDMI | USB, PS/2, NES |
+| `OP` | Olimex PICO-PC + Pico 2 (`PC` before frank-sdk renamed it) | HDMI, VGA | PWM, HDMI | USB, PS/2, NES |
 | `OL` | Olimex RP2350pc | HDMI | ES8311, HDMI | USB |
 | `AF` | Adafruit Fruit Jam | HDMI | TLV320, HDMI | PIO-USB |
 
@@ -76,7 +79,7 @@ Without the card (or without the ROMs) the board shows what is missing instead o
 | Key | Action |
 |---|---|
 | F11 | File browser |
-| F12 | Settings |
+| F12 | The menu (the settings are in it) |
 | F1 – F9, F10 | CPC f1 – f9, f0 (the keypad's digits too) |
 | Alt, Insert | COPY |
 | Delete | CLR |
@@ -84,41 +87,52 @@ Without the card (or without the ROMs) the board shows what is missing instead o
 | Pause, Scroll Lock | Multiface II STOP |
 | Ctrl+Alt+Del | Reset of the CPC |
 | Print Screen | Screenshot to `/cpc/screenshot/CPC_NNNN.BMP` |
-| Select + Start (gamepad) | File browser |
+| Select + Start or Home (gamepad) | The menu |
 
-The welcome screen stays eight seconds; any key starts the CPC at once.
+The welcome screen stays about seven seconds; any button starts the CPC at once (and keeps
+what would start at power-on from starting).
 
 ### File browser (F11)
 
-The directory's media on the left; drive A, drive B, the tape deck and the cartridge slot on
-the right. **Enter** on a disc puts it into the target drive; in drive A it is started at
-once: the CPC is reset and `RUN"name` is typed, the name read from the disc's catalogue
-(`DISC` or `DISK` first, then the BASIC program, then a binary; `|CPM` for a CP/M disc).
-**Enter** on a tape resets the CPC and types `RUN"` (`|TAPE` first on a 664/6128); a cartridge
-or a snapshot starts at once. **M** inserts a disc or tape without starting it, **Tab**/**A**/
-**B** choose the target drive, **E** empties it, **Del** deletes a file (after a request),
-**Backspace** goes up, a letter jumps to the name, **Esc** or **F11** closes. The directory and
-the media are kept in `/cpc/cpc.ini`: they are back in at power-on.
+The folder's discs, tapes, snapshots and cartridges on the left; on the right the chosen one
+as the CPC would show it on a MODE 1 screen of its own: a disc's `CAT` (read from the image),
+a tape's `RUN"` and its messages, a snapshot's machine, and what starts it. **Enter** (a
+pad's A) on a disc puts it into drive A and starts it: the CPC is reset and `RUN"name` is
+typed, the name read from the disc's catalogue (`DISC` or `DISK` first, then the BASIC
+program, then a binary; `|CPM` for a CP/M disc). **Enter** on a tape resets the CPC and
+types `RUN"` (`|TAPE` first on a 664/6128); a cartridge or a snapshot starts at once.
+**Insert** (X) puts a disc into drive B, or a tape into the deck, without starting it.
+**Esc** (B) goes up a folder, and from the card's root back to the CPC; **F11** (Start)
+goes back from anywhere, **F12** to the menu; typing a name's first letters jumps to it.
+The folder and the media are kept in `/cpc/cpc.ini`: they are back in at power-on.
 
 **Discs are saved.** What the CPC writes to a `.DSK` (a game's saved position, your BASIC
 program) goes back to the file on the card when the disc leaves the drive, when F11 or F12
 opens, and before a restart. **Settings → Media → New blank disc** makes a formatted data
 disc (`blank01.dsk`, ...) in drive B to save to. IPF images are read-only.
 
-### Settings (F12)
+### The menu and the settings (F12)
 
-A list on the left, the chosen entry on the right with its choices and what it does.
-Up/Down move, Enter opens or runs, Left/Right change, Esc goes back, F12 closes.
+The menu over the paused CPC: resume, the file browser, run the disc in drive A or the tape,
+save and load `/cpc/snapshot.sna`, Multiface STOP (with its ROM), reset, Settings. In the
+settings the categories are on the left and their items on the right, each changed with
+Left/Right and put to work when the menu closes; saved to `/cpc/cpc.ini` then.
 
-| Group | Settings |
+| Category | Settings |
 |---|---|
-| Machine | model (464, 664, 6128) and memory (64K, 128K, 576K): the board restarts; CRTC type 0–4 and the manufacturer's name: from the next reset; Multiface STOP; reset |
-| Media | what is in each drive, the deck and the slot; run drive A, eject, save discs, new blank disc; run, rewind, eject the tape; fast tape; remove the cartridge; save and load `/cpc/snapshot.sna`; autostart (drive A at power-on, off by default) |
-| Sound | output (Auto, the default; HDMI; I2S DAC; PWM; and the codec/HAT outputs where the board has them: the picture is plain DVI, which every monitor shows, until the output is HDMI, and Del held at power-on brings DVI back), volume, sound on/off, mono or stereo |
-| Display | monitor (colour, green GT65, grey), screenshot |
-| Input | gamepad (CPC joystick, cursor keys, off), keyboard layout (English, French, Spanish, German) |
-| System | speed (50–400%), pace (real or unlimited), CPU clock (next start), restart board |
-| Save settings | writes `/cpc/cpc.ini` |
+| Machine | model (464, 664, 6128) and memory (64K, 128K, 576K): the board restarts on leaving; CRTC type 0–4 and the manufacturer's name: from the next reset |
+| Media | what is in each drive, the deck and the slot; eject, save discs, new blank disc; rewind, eject the tape; fast tape; remove the cartridge; autostart (drive A at power-on, off by default) |
+| Picture | monitor (colour, green GT65, grey); the CRT look (scanlines or an aperture grille, HSTX HDMI) and how dark its lines |
+| Sound | output (Board, the default; HDMI; I2S DAC; PWM; and the codec/HAT outputs where the board has them: the picture is plain DVI, which every monitor shows, until the output is HDMI, and Del held at power-on brings DVI back), volume, sound on/off, mono or stereo |
+| Controls | gamepad (CPC joystick, cursor keys, off), keyboard layout (English, French, Spanish, German) |
+| System | speed (50–400%), pace (real or unlimited), CPU clock (next start: the board restarts on leaving), the welcome screen, the clocks running, the version |
+
+The menus' 640x480 screen takes 300 KB of SRAM, more than is free while the CPC runs: its
+rows are the emulator's own SRAM (the two frames, the RAM's shadow, the ROMs and the Z80's
+code, `ld/`), put aside in PSRAM (the code loaded again from flash) while the menus are
+shown, as frank-build and frank-c64 do (`src/frank/cpc_mem.c`). On an output without
+640x480 (composite, VGA through DispHSTX) the menus are halved onto its 320x240.
+`tools/host_render.sh` renders them on the desktop (`SD=` a copy of the card).
 
 `cpc.ini` also takes `autorun=` (typed at power-on; `\r` is RETURN, `\n` a ten-second pause).
 The earlier firmware's keys are read as before.
@@ -142,7 +156,8 @@ git clone --recurse-submodules https://github.com/rh1tech/frank-cpc.git
 cd frank-cpc
 ./build.sh M2                              # bench build: USB CDC console, PS/2 + NES input
 ./build.sh M2 hid                          # release build: USB is the keyboard/gamepad host
-./build.sh M2 hid -DFRANK_VIDEO_OUT=vga    # VGA (M1, M2, PC)
+./build.sh M2 hid -DFRANK_VIDEO_OUT=vga    # VGA (M1, M2, PB, OP)
+./build.sh PB hid -DFRANK_VIDEO_OUT=cvbs   # the one-pin composite (PB, 501 MHz)
 ./build.sh M2 hid -DFRANK_VIDEO_OUT=composite   # composite PAL (M2)
 ./build.sh Z0 hid                          # another board
 ```

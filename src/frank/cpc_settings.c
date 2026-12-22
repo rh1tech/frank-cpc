@@ -63,6 +63,8 @@ static void defaults(void) {
     s->stereo = 1;
     s->audio = CPC_AUDIO_AUTO;   /* the board's DAC: the picture plain DVI, which every monitor shows */
     s->gamepad = CPC_PAD_JOYSTICK;
+    s->crt_strength = 5;
+    s->welcome = 1;
     snprintf(s->dir, sizeof(s->dir), CPC_DISK_DIR);
 }
 
@@ -121,6 +123,9 @@ static void load(void) {
         else if (!strcmp(key, "gamepad")) s->gamepad = clampi(n, 0, CPC_PAD_COUNT - 1);
         else if (!strcmp(key, "autostart")) s->autostart = n != 0;
         else if (!strcmp(key, "cpu_mhz")) s->cpu_mhz = n;
+        else if (!strcmp(key, "crt")) s->crt = clampi(n, 0, 2);
+        else if (!strcmp(key, "crt_strength")) s->crt_strength = clampi(n, 0, 10);
+        else if (!strcmp(key, "welcome")) s->welcome = n != 0;
         else if (!strcmp(key, "clock_try")) clock_try = n != 0;
         else if (!strcmp(key, "audio")) {
             for (int k = 0; k < CPC_AUDIO_COUNT; k++)
@@ -155,6 +160,7 @@ static bool write(bool try_mark) {
     f_printf(&f, "snd_enabled=%d\nvolume=%d\nstereo=%d\naudio=%s\n", s->snd_enabled, s->volume, s->stereo,
              audio_names[clampi(s->audio, 0, CPC_AUDIO_COUNT - 1)]);
     f_printf(&f, "gamepad=%d\nautostart=%d\ncpu_mhz=%d\n", s->gamepad, s->autostart, s->cpu_mhz);
+    f_printf(&f, "crt=%d\ncrt_strength=%d\nwelcome=%d\n", s->crt, s->crt_strength, s->welcome);
     if (s->autorun[0]) f_printf(&f, "autorun=%s\n", s->autorun);
     f_printf(&f, "disk_a=%s\ndisk_b=%s\ntape=%s\ndir=%s\nclock_try=%d\n", s->disk_a, s->disk_b, s->tape, s->dir,
              try_mark ? 1 : 0);

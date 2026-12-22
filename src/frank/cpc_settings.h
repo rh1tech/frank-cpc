@@ -47,6 +47,9 @@ typedef struct {
     int gamepad;        /* CPC_PAD_* (cpc_input.h)                        */
     int autostart;      /* power-on: drive A's disc is started            */
     int cpu_mhz;        /* 0: the build's                    (next start) */
+    int crt;            /* the CRT look: 0 off, 1 scanlines, 2 the grille */
+    int crt_strength;   /* how dark its lines, 0..10                      */
+    int welcome;        /* the welcome screen at power-on                 */
     char autorun[64];   /* typed at power-on (cpc.ini only; \r RETURN)    */
     char disk_a[128];   /* the media at power-on                          */
     char disk_b[128];

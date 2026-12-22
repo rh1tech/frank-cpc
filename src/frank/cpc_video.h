@@ -14,9 +14,9 @@
  *
  * The palette: entries 0..31 the CPC's colours, 32..254 the CPC Plus's
  * colours set mid-frame, 255 black (the engine's, through
- * graphics_set_palette()); 224..239 the firmware UI's while a window is
- * open. The monitor (colour, green, grey) tints what the engine sets; the
- * table goes to the output once a frame, when it changed.
+ * graphics_set_palette()); the menus have all 256 of their own while they
+ * are shown (vid_set_ui). The monitor (colour, green, grey) tints what the
+ * engine sets; the table goes to the output once a frame, when it changed.
  */
 #ifndef CPC_VIDEO_H
 #define CPC_VIDEO_H
@@ -30,8 +30,6 @@ extern "C" {
 
 #define VID_W 320
 #define VID_H 240
-#define VID_UI_BASE 224   /* the UI's palette entries: 224..239 */
-#define VID_UI_COUNT 16
 
 /* After frank_init() and any clock change: the output on core 1. */
 void vid_init(void);
@@ -42,9 +40,10 @@ uint8_t *vid_back(void);
 /* That frame is done: show it from the next vblank, with the palette. */
 void vid_present(void);
 
-/* Row y of the picture on screen, and of the other buffer (the UI's). */
-uint8_t *vid_row(int y);
-uint8_t *vid_back_row(int y);
+/* The picture on screen (320 x 240), wherever it is (cpc_mem.c), and the
+ * 256 colours it is shown in (RGB triplets) */
+const uint8_t *vid_shot(void);
+const uint8_t *vid_rgb(void);
 
 /* The engine's palette (graphics_set_palette in C++ too) */
 void graphics_set_palette(uint8_t index, uint32_t rgb888);
@@ -52,8 +51,16 @@ uint32_t graphics_get_palette(uint8_t index);
 /* The table to the output from the next vblank, if it changed. */
 void vid_palette_commit(void);
 
-/* The UI's colours in 224..239 while `on`; the engine's back after. */
-void vid_set_ui_palette(bool on, const uint32_t *rgb);
+/* The menus' 640x480 (on) or the CPC's picture (off), from a vertical blank
+ * through a black palette; their rows are cpc_mem.c's. false: no menus here. */
+bool vid_set_ui(bool on);
+bool vid_ui(void);
+/* the menus' 256 colours (RGB triplets), shown from the next vertical blank */
+void vid_set_ui_rgb(const uint8_t *rgb);
+/* The CRT look on the CPC's picture (frank-sdk's FRANK_CRT_*, strength
+ * 0..10): HSTX HDMI in a build with FRANK_VIDEO_CRT */
+bool vid_crt_available(void);
+void vid_set_crt(int mode, int strength);
 
 void vid_set_monitor(int monitor);   /* CPC_MONITOR_* */
 

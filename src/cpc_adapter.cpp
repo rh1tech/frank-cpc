@@ -154,8 +154,8 @@ void Calculate_Level_Tables();
 /* ROM buffers in internal SRAM for fast Z80 access (instead of PSRAM).
  * ROM is read-heavy: BASIC interpreter, BIOS, AMSDOS — keeping them
  * in SRAM eliminates PSRAM latency on every ROM fetch. */
-static byte rom_buffer_sram[32768] __attribute__((aligned(4)));
-static byte amsdos_rom_sram[16384] __attribute__((aligned(4)));
+static byte rom_buffer_sram[32768] __attribute__((aligned(4), section(".emu_bss.rom_buffer")));   /* frank-cpc: lent to the menus (src/frank/cpc_mem.c) */
+static byte amsdos_rom_sram[16384] __attribute__((aligned(4), section(".emu_bss.amsdos_rom")));   /* lent too */
 static byte *mf2_rom = nullptr;   /* PSRAM: read only while the Multiface is paged in */
 static byte *mf2_ram = nullptr;
 static byte *rom_buffer = rom_buffer_sram;

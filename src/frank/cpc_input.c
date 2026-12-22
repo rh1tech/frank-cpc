@@ -303,12 +303,7 @@ static void type_tick(void) {
 /* ---- pads ---- */
 
 /* the pad as keys while a window is open (frank-c64's map) */
-static const struct { uint32_t bit; uint8_t usage; } pad_ui_keys[] = {
-    {FRANK_PAD_UP, 0x52}, {FRANK_PAD_DOWN, 0x51}, {FRANK_PAD_LEFT, 0x50}, {FRANK_PAD_RIGHT, 0x4F},
-    {FRANK_PAD_SOUTH, 0x28}, {FRANK_PAD_START, 0x28}, {FRANK_PAD_EAST, 0x29}, {FRANK_PAD_WEST, 0x2A},
-    {FRANK_PAD_L1, 0x4B}, {FRANK_PAD_R1, 0x4E}, {FRANK_PAD_SELECT, 0x45},
-};
-static uint32_t pad_ui_held, pad_cpc_held;
+static uint32_t pad_cpc_held;
 static bool pad_combo_was;
 
 /* the pad's CPC keys, per map: up down left right fire1 fire2 start */
@@ -340,17 +335,11 @@ static void pad_release(void) {
 
 static void pads_poll(void) {
     const uint32_t pad = frank_input_pad(0) | frank_input_pad(1);
-    if (S.ui_mode) {
-        for (unsigned i = 0; i < sizeof(pad_ui_keys) / sizeof(pad_ui_keys[0]); i++) {
-            const bool down = (pad & pad_ui_keys[i].bit) != 0, was = (pad_ui_held & pad_ui_keys[i].bit) != 0;
-            if (down != was) uq_put(pad_ui_keys[i].usage, down);
-        }
-        pad_ui_held = pad;
-        return;
-    }
-    const bool combo = (pad & FRANK_PAD_SELECT) && (pad & FRANK_PAD_START);
-    if (combo && !pad_combo_was) S.files_request = true;
+    /* Select + Start or Home: the menu (the menus read the pads themselves) */
+    const bool combo = ((pad & FRANK_PAD_SELECT) && (pad & FRANK_PAD_START)) || (pad & FRANK_PAD_HOME);
+    if (combo && !pad_combo_was && !S.ui_mode) S.settings_request = true;
     pad_combo_was = combo;
+    if (S.ui_mode) return;
 
     const int map = S.pad_map;
     if (map < 0 || map >= 2) return;
@@ -402,7 +391,6 @@ void input_set_ui_mode(bool ui) {
     input_release_all();
     type_key = 0;
     uq_head = uq_tail = 0;
-    pad_ui_held = frank_input_pad(0) | frank_input_pad(1);
 }
 
 bool input_take_files_request(void) {

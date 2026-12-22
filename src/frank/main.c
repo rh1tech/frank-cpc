@@ -23,6 +23,7 @@
 #include "cpc_audio.h"
 #include "cpc_input.h"
 #include "cpc_media.h"
+#include "cpc_mem.h"
 #include "cpc_settings.h"
 #include "cpc_video.h"
 #include "frank/platform.h"
@@ -44,7 +45,17 @@ static uint32_t emu_us_sum, emu_us_max, emu_us_last_avg, emu_us_last_max;
 
 /* ---- the console's commands (~C name args~) ---- */
 
+/* The console is polled while the menus are shown, when the emulator's
+ * memory and the Z80's code are their screen (cpc_mem.c): the commands
+ * that reach into the CPC wait */
+static bool menus_up(void) {
+    if (!cpc_mem_is_out()) return false;
+    printf("the menus are shown: close them first\n");
+    return true;
+}
+
 static void cmd_load(const char *a) {
+    if (menus_up()) return;
     if (!*a) {
         printf("load PATH: a disc (into A, started), a tape (started), a cartridge or a snapshot\n");
         return;
@@ -53,6 +64,7 @@ static void cmd_load(const char *a) {
 }
 
 static void cmd_mount(const char *a) {
+    if (menus_up()) return;
     int d = 0;
     if ((a[0] == 'a' || a[0] == 'b' || a[0] == 'A' || a[0] == 'B') && a[1] == ' ') {
         d = (a[0] | 0x20) - 'a';
@@ -66,6 +78,7 @@ static void cmd_mount(const char *a) {
 }
 
 static void cmd_eject(const char *a) {
+    if (menus_up()) return;
     if (a[0] == 't') {
         media_tape_eject();
         printf("tape out\n");
@@ -86,6 +99,7 @@ void main_cpc_reset(void) {
 }
 
 static void cmd_newdisc(const char *a) {
+    if (menus_up()) return;
     char path[MEDIA_PATH_LEN + 16];
     const int d = (a[0] | 0x20) == 'b' ? 1 : 0;
     if (media_new_disc(d, path, sizeof(path)) == 0) printf("drive %c: new disc %s\n", 'A' + d, path);
@@ -93,28 +107,33 @@ static void cmd_newdisc(const char *a) {
 }
 
 static void cmd_rm(const char *a) {
+    if (menus_up()) return;
     for (int d = 0; d < 2; d++)
         if (media_disc_path(d) && !strcmp(media_disc_path(d), a)) media_disc_eject(d);
     printf(f_unlink(a) == FR_OK ? "removed %s\n" : "rm: cannot remove %s\n", a);
 }
 
 static void cmd_save(const char *a) {
+    if (menus_up()) return;
     (void)a;
     printf("discs saved: %d\n", media_save_discs());
 }
 
 static void cmd_reset(const char *a) {
+    if (menus_up()) return;
     (void)a;
     main_cpc_reset();
     printf("reset\n");
 }
 
 static void cmd_run(const char *a) {
+    if (menus_up()) return;
     (void)a;
     printf(media_disc_start() ? "starting drive A\n" : "run: nothing to start in drive A\n");
 }
 
 static void cmd_stat(const char *a) {
+    if (menus_up()) return;
     (void)a;
     printf("frames %lu, %lu fps, emulation %lu us a frame (max %lu), video frames %lu, clk_sys %lu MHz\n",
            (unsigned long)total_frames, (unsigned long)fps_last, (unsigned long)emu_us_last_avg,
@@ -137,6 +156,7 @@ static void cmd_files(const char *a) {
 }
 
 static void cmd_shot(const char *a) {
+    if (menus_up()) return;
     (void)a;
     g_cpc_screenshot_pending = true;
     printf("screenshot on the next frame\n");
@@ -149,6 +169,7 @@ static void cmd_speed(const char *a) {
 }
 
 static void cmd_regs(const char *a) {
+    if (menus_up()) return;
     (void)a;
     static char buf[512];
     cpc_debug_z80_dump(buf, sizeof(buf));
@@ -158,6 +179,7 @@ static void cmd_regs(const char *a) {
 }
 
 static void cmd_peek(const char *a) {
+    if (menus_up()) return;
     const unsigned addr = (unsigned)strtoul(a, NULL, 16);
     int n = 16;
     const char *sp = strchr(a, ' ');
@@ -241,6 +263,7 @@ static void unescape(char *dst, size_t n, const char *s, bool n_is_wait) {
 }
 
 static void cmd_type(const char *a) {
+    if (menus_up()) return;
     char buf[160];
     unescape(buf, sizeof(buf), a, false);
     input_type(buf, 0);
@@ -253,16 +276,6 @@ static void on_cmd(const char *line) {
 
 void main_console_poll(void) {
     frank_console_poll(NULL, on_cmd);
-}
-
-/* ---- the windows ---- */
-
-static void run_window(void (*window)(void)) {
-    media_save_discs();   /* what the CPC wrote, safe on the card before anything else */
-    window();
-    input_release_all();
-    ui_key_flush();
-    audio_resume();
 }
 
 /* ---- the frame ---- */
@@ -307,6 +320,7 @@ static void frame(void) {
 }
 
 int main(void) {
+    cpc_mem_init();   /* the lent arrays: NOLOAD, crt0 did not zero them */
     frank_init("frank-cpc", CPC_VERSION);
     frank_console_add("load", cmd_load, "PATH: a disc into A and RUN it, a tape and RUN\" it, a cartridge, a snapshot");
     frank_console_add("mount", cmd_mount, "[a|b] PATH: a disc into a drive (or a tape), not started");
@@ -336,34 +350,36 @@ int main(void) {
 
     /* the picture (core 1), the sound, the inputs */
     vid_init();
+    vid_set_crt(g_cpc_settings.crt, g_cpc_settings.crt_strength);
     input_init();
     audio_init(g_cpc_settings.audio);
-    ui_gfx_init();
+    cpc_ui_init();
     printf("video: %s, sound: %s, PSRAM %u KB, SRAM free %u KB\n", vid_output_name(), audio_name(),
            (unsigned)(frank_psram_size() / 1024), (unsigned)(frank_sram_free() / 1024));
 
     if (!frank_psram_size())
-        ui_shell_halt("No PSRAM on this board", "The CPC's memory lives in PSRAM:", "an 8 MB chip is needed");
+        cpc_ui_halt("No PSRAM on this board", "The CPC's memory lives in PSRAM:", "an 8 MB chip is needed");
     if (!sd_card_ok)
-        ui_shell_halt("No SD card", "Unpack sdcard/cpc.zip onto a FAT32", "card, put it in, and restart");
+        cpc_ui_halt("No SD card", "Unpack sdcard/cpc.zip onto a FAT32", "card, put it in, and restart");
     f_mkdir(CPC_DIR);
     f_mkdir(CPC_DISK_DIR);
 
     if (cpc_engine_init() != 0)
-        ui_shell_halt("The CPC's ROMs are missing", "cpc464/664/6128.rom and amsdos.rom", "belong in /cpc/rom");
+        cpc_ui_halt("The CPC's ROMs are missing", "cpc464/664/6128.rom and amsdos.rom", "belong in /cpc/rom");
     cpc_settings_apply_live();
-    ui_gfx_init();   /* the firmware's font, now the ROM is in */
+    cpc_ui_font();   /* the firmware's characters, now the ROM is in */
     media_autoload();
 
-    ui_shell_welcome(g_cpc_clocks_reverted ? "Clock reset: the last start failed" : NULL);
+    /* the welcome screen: a button on it gives BASIC, the media in */
+    const bool start = cpc_ui_welcome(g_cpc_clocks_reverted ? "CLOCK RESET: THE LAST START FAILED" : NULL);
 
     /* what runs at power-on: cpc.ini's autorun, or drive A's disc */
-    if (g_cpc_settings.autorun[0]) {
+    if (start && g_cpc_settings.autorun[0]) {
         char cmd[160];
         unescape(cmd, sizeof(cmd), g_cpc_settings.autorun, true);
         input_type(cmd, 75);
         printf("autorun: %s\n", g_cpc_settings.autorun);
-    } else if (g_cpc_settings.autostart) {
+    } else if (start && g_cpc_settings.autostart) {
         media_disc_start();
     }
 
@@ -380,8 +396,8 @@ int main(void) {
 
         input_poll();
         if (input_take_reset_request()) main_cpc_reset();
-        if (input_take_files_request()) run_window(ui_files_run);
-        if (input_take_settings_request()) run_window(ui_menu_run);
+        if (input_take_files_request()) cpc_ui_menu(true);
+        if (input_take_settings_request()) cpc_ui_menu(false);
 
         frame();
     }
