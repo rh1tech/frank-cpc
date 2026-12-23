@@ -17,36 +17,57 @@
     "en": {
       "excerpt": "An Amstrad CPC 464, 664 or 6128.",
       "summary": "An Amstrad CPC 464, 664 or 6128. Loads .dsk, .ipf, .cdt and .cpr files from the SD card. Based on Caprice32.",
+      "history": "Amstrad started selling the CPC 464 in 1984. It came with a tape recorder in the case and its own monitor, so it worked straight out of the box. It sold best in Britain, France and Spain.",
       "highlights": [
-        "CPC 464, CPC 664, and CPC 6128 models with switchable RAM profiles.",
-        "Disk, tape, and cartridge loading: .DSK, .IPF, .CDT/.CAS, .CPR.",
-        "HDMI (PIO), VGA via HSTX (M2), and software composite PAL/NTSC video.",
-        "PS/2 keyboard, NES/SNES pads, and optional USB HID/XInput input stack.",
-        "8 MB PSRAM-backed runtime with SD browser and persistent settings."
+        "CPC 464, 664 and 6128 in one firmware.",
+        "Disks (.dsk, .ipf), tapes (.cdt) and cartridges (.cpr).",
+        "HDMI, VGA or a TV, depending on the board.",
+        "USB or PS/2 keyboard; NES, SNES and USB gamepads."
       ]
     },
     "ru": {
       "excerpt": "Amstrad CPC 464, 664 или 6128.",
       "summary": "Amstrad CPC 464, 664 или 6128. Читает с SD-карты файлы .dsk, .ipf, .cdt и .cpr. В основе Caprice32.",
+      "history": "Amstrad начала продавать CPC 464 в 1984 году. Магнитофон был прямо в корпусе, монитор — в комплекте: включил и работай. Лучше всего он продавался в Британии, Франции и Испании.",
       "highlights": [
-        "Модели CPC 464, CPC 664 и CPC 6128 с переключаемыми профилями памяти.",
-        "Загрузка дисков, кассет и картриджей: .DSK, .IPF, .CDT/.CAS, .CPR.",
-        "Видеовыход HDMI (PIO), VGA через HSTX (M2) и программный композит PAL/NTSC.",
-        "Поддержка PS/2-клавиатуры, NES/SNES-геймпадов и опционального USB HID/XInput.",
-        "Работа с 8 МБ PSRAM, SD-браузером и сохранением настроек."
+        "CPC 464, 664 и 6128 в одной прошивке.",
+        "Диски (.dsk, .ipf), кассеты (.cdt) и картриджи (.cpr).",
+        "HDMI, VGA или телевизор — смотря какая плата.",
+        "Клавиатура USB или PS/2; геймпады NES, SNES и USB."
       ]
     },
     "uk": {
       "excerpt": "Amstrad CPC 464, 664 або 6128.",
-      "summary": "Amstrad CPC 464, 664 або 6128. Читає з SD-картки файли .dsk, .ipf, .cdt і .cpr. В основі Caprice32."
+      "summary": "Amstrad CPC 464, 664 або 6128. Читає з SD-картки файли .dsk, .ipf, .cdt і .cpr. В основі Caprice32.",
+      "history": "Amstrad почала продавати CPC 464 1984 року. Магнітофон був просто в корпусі, монітор — у комплекті: увімкнув і працюй. Найкраще він продавався у Британії, Франції та Іспанії.",
+      "highlights": [
+        "CPC 464, 664 і 6128 в одній прошивці.",
+        "Диски (.dsk, .ipf), касети (.cdt) і картриджі (.cpr).",
+        "HDMI, VGA або телевізор — залежно від плати.",
+        "Клавіатура USB або PS/2; геймпади NES, SNES і USB."
+      ]
     },
     "be": {
       "excerpt": "Amstrad CPC 464, 664 або 6128.",
-      "summary": "Amstrad CPC 464, 664 або 6128. Чытае з SD-карткі файлы .dsk, .ipf, .cdt і .cpr. У аснове Caprice32."
+      "summary": "Amstrad CPC 464, 664 або 6128. Чытае з SD-карткі файлы .dsk, .ipf, .cdt і .cpr. У аснове Caprice32.",
+      "history": "Amstrad пачала прадаваць CPC 464 у 1984 годзе. Магнітафон быў проста ў корпусе, манітор — у камплекце: уключыў і працуй. Лепш за ўсё ён прадаваўся ў Брытаніі, Францыі і Іспаніі.",
+      "highlights": [
+        "CPC 464, 664 і 6128 у адной прашыўцы.",
+        "Дыскі (.dsk, .ipf), касеты (.cdt) і картрыджы (.cpr).",
+        "HDMI, VGA або тэлевізар — у залежнасці ад платы.",
+        "Клавіятура USB або PS/2; геймпады NES, SNES і USB."
+      ]
     },
     "de": {
       "excerpt": "Ein Amstrad CPC 464, 664 oder 6128 (hierzulande als Schneider verkauft).",
-      "summary": "Ein Amstrad CPC 464, 664 oder 6128 (hierzulande als Schneider verkauft). Lädt .dsk, .ipf, .cdt und .cpr von der SD-Karte. Basiert auf Caprice32."
+      "summary": "Ein Amstrad CPC 464, 664 oder 6128 (hierzulande als Schneider verkauft). Lädt .dsk, .ipf, .cdt und .cpr von der SD-Karte. Basiert auf Caprice32.",
+      "history": "Amstrad verkaufte den CPC 464 ab 1984. Der Kassettenrekorder steckte im Gehäuse, der Monitor gehörte dazu: auspacken, einschalten, fertig. In Deutschland kannte man ihn als Schneider CPC.",
+      "highlights": [
+        "CPC 464, 664 und 6128 in einer Firmware.",
+        "Disketten (.dsk, .ipf), Kassetten (.cdt) und Steckmodule (.cpr).",
+        "HDMI, VGA oder Fernseher, je nach Platine.",
+        "Tastatur über USB oder PS/2; NES-, SNES- und USB-Gamepads."
+      ]
     }
   },
   "screenshots": [
