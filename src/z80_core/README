@@ -1,0 +1,4 @@
+z80-core (https://github.com/rh1tech/z80-core, GPL-3.0-or-later), unchanged (the version
+after commit f112411). Its options: Z80_LIVE (the callbacks know the time and can end the run) and
+Z80_ALIGN4 (2 here: the Amstrad CPC's timing); see z80_layout.h. Its z80.c is z80_core.c here.
+Configured by z80_config.h, used by ../cap32/z80_cpc.cpp.

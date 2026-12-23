@@ -700,6 +700,7 @@ void cpc_mf2_stop(void) {
 
     cpc_mf2_page_in();
 
+    z80_regs_store();
     z80.IFF2 = z80.IFF1;
     z80.IFF1 = 0;
     z80.HALT = 0;
@@ -707,6 +708,7 @@ void cpc_mf2_stop(void) {
     z80_write_mem((word)(--z80.SP.w.l), z80.PC.b.h);
     z80_write_mem((word)(--z80.SP.w.l), z80.PC.b.l);
     z80.PC.w.l = 0x0066;
+    z80_regs_load();
 }
 
 void cpc_engine_run_frame(void) {
@@ -965,6 +967,7 @@ int cpc_snapshot_save(const char *path) {
     sh.version = 3; /* SNA v3 — supports 128K+ */
 
     /* Z80 registers */
+    z80_regs_store();
     sh.AF[0] = z80.AF.b.l; sh.AF[1] = z80.AF.b.h;
     sh.BC[0] = z80.BC.b.l; sh.BC[1] = z80.BC.b.h;
     sh.DE[0] = z80.DE.b.l; sh.DE[1] = z80.DE.b.h;
@@ -1046,6 +1049,7 @@ int cpc_snapshot_save(const char *path) {
 
     /* Write RAM dump */
     dword ram_bytes = (dword)CPC.ram_size * 1024;
+    z80_sync_ram_back();
     f_write(&f, pbRAM, ram_bytes, &bw);
     f_close(&f);
 
@@ -1097,6 +1101,7 @@ int cpc_snapshot_load(const char *path) {
     z80.IM = sh.IM;
     z80.HALT = 0;
     z80.int_pending = sh.z80_int_pending;
+    z80_regs_load();
 
     /* Restore Gate Array */
     GateArray.pen = sh.ga_pen;
@@ -1283,6 +1288,7 @@ void cpc_fdc_set_trace(int enable) {
 }
 
 int cpc_debug_z80_dump(char *buf, int buflen) {
+    z80_regs_store();
     int n = snprintf(buf, buflen,
         "OK PC=%04X SP=%04X AF=%04X BC=%04X DE=%04X HL=%04X IX=%04X IY=%04X "
         "I=%02X R=%02X IFF1=%d IFF2=%d IM=%d HALT=%d int_pending=%d "

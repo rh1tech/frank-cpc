@@ -72,10 +72,10 @@ if(FRANK_VIDEO_OUT STREQUAL "composite" AND NOT FRANK_BOARD STREQUAL "M2")
     message(FATAL_ERROR "frank-cpc: composite is on M2")
 endif()
 
-# The clock: 252 or 504 MHz (every 640x480 output wants a multiple of 126;
-# PIO HDMI a multiple of 252). 378 is a setting (F12), not an image.
+# The clock: 504 MHz, at least 378 (every 640x480 output wants a multiple of
+# 126). 378 is a setting (F12), not an image.
 # Composite runs at 504 only (frank-sdk gotchas/composite-504-only).
-set(CPC_MHZ "504" CACHE STRING "clk_sys in MHz: 252 or 504")
+set(CPC_MHZ "504" CACHE STRING "clk_sys in MHz: 378 or 504")
 if(FRANK_VIDEO_OUT STREQUAL "composite" AND CPC_MHZ LESS 504)
     message(STATUS "frank-cpc: composite runs at 504 MHz")
     set(CPC_MHZ 504)
@@ -90,10 +90,8 @@ if(FRANK_BOARD STREQUAL "TW" AND CPC_MHZ GREATER 378)
 endif()
 if(CPC_MHZ GREATER_EQUAL 500)   # 504, and the one-pin composite's 501
     set(CPC_VREG VREG_VOLTAGE_1_65)
-elseif(CPC_MHZ GREATER_EQUAL 378)
-    set(CPC_VREG VREG_VOLTAGE_1_50)
 else()
-    set(CPC_VREG VREG_VOLTAGE_1_10)
+    set(CPC_VREG VREG_VOLTAGE_1_50)
 endif()
 
 # the image's name: <board>_frank-cpc_<output>_<MHz>.uf2 (vgapio: VGA on
@@ -138,8 +136,15 @@ pico_sdk_init()
 add_subdirectory(${FRANK_SDK} frank-sdk)
 
 # ── the emulation: Caprice32, the cpc4x adapter, the media ───────────────────
+# the Z80: z80-core in assembly (src/z80_core), or Caprice32's own
+set(CPC_Z80 "CORE" CACHE STRING "Z80: CORE or CAP32")
+if(CPC_Z80 STREQUAL "CORE")
+    set(CPC_Z80_SRC src/cap32/z80_cpc.cpp src/z80_core/z80_core.c src/z80_core/z80_run_m33.S)
+else()
+    set(CPC_Z80_SRC src/cap32/z80.cpp)
+endif()
 set(CAP32_ENGINE
-    src/cap32/z80.cpp
+    ${CPC_Z80_SRC}
     src/cap32/cap32.cpp
     src/cap32/crtc.cpp
     src/cap32/psg.cpp
@@ -209,6 +214,10 @@ set(PICO_PORT
 )
 
 add_executable(frank-cpc ${CAP32_ENGINE} ${CAPSIMG_SOURCES} ${PICO_PORT})
+if(CPC_Z80 STREQUAL "CORE")
+    target_include_directories(frank-cpc PRIVATE src/z80_core)
+    target_compile_definitions(frank-cpc PRIVATE CPC_Z80_CORE=1 Z80_CONFIG_H="z80_config.h")
+endif()
 
 # the CRT look: frank-sdk's, on HSTX HDMI only; not on FZ and AF, whose
 # PIO-USB takes the SRAM its tables would
@@ -269,6 +278,7 @@ target_compile_options(frank-cpc PRIVATE
 # the hot engine files: the Z80, the CRTC and its renderer, the PSG
 set_source_files_properties(
     src/cap32/z80.cpp
+    src/cap32/z80_cpc.cpp
     src/cap32/crtc.cpp
     src/cap32/psg.cpp
     src/cap32/cap32.cpp
@@ -292,7 +302,7 @@ target_link_libraries(frank-cpc
 
 # frank-sdk: the platform, the console, the image
 frank_firmware(frank-cpc NAME ${CPC_IMAGE})
-# SRAM: the Z80 (98 KB, .time_critical), the two frames (150 KB), the RAM
+# SRAM: the Z80 (25 KB; Caprice32's own 98 KB), the two frames (150 KB), the RAM
 # shadow and the ROMs take most of it; the main stack needs far less than 32 KB
 frank_linker_script(frank-cpc STACK_KB 16)
 # the Z80's code and the big arrays, lent to the menus' screen (src/frank/cpc_mem.c)

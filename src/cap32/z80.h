@@ -66,6 +66,15 @@ byte z80_read_mem(word addr);
 void z80_write_mem(word addr, byte val);
 void z80_invalidate_read_cache();
 void z80_sync_ram_shadow();  /* copy lower 64KB PSRAM → SRAM shadow */
+#ifdef CPC_Z80_CORE          /* z80-core (z80_cpc.cpp) instead of z80.cpp */
+void z80_sync_ram_back();    /* ... and back: PSRAM is behind the shadow, before it is saved */
+void z80_regs_store();       /* the registers to `z80`, before they are looked at */
+void z80_regs_load();        /* and from it, after they are changed */
+#else
+#define z80_sync_ram_back() ((void)0)
+#define z80_regs_store() ((void)0)
+#define z80_regs_load() ((void)0)
+#endif
 
 // TODO: put declaration or definition of these two methods somewhere else !!!
 byte z80_IN_handler(reg_pair port); // not provided by Z80.c

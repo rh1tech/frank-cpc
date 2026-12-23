@@ -56,6 +56,7 @@ void prerender_normal();
 void prerender_normal_half();
 void prerender_normal_plus();
 void prerender_normal_half_plus();
+int crtc_quiet(unsigned *shown); /* z80_cpc.cpp */
 void crtc_cycle(int repeat_count);
 void crtc_init();
 void crtc_reset();

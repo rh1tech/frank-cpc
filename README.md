@@ -10,8 +10,9 @@ Based on [Caprice32](https://github.com/ColinPitrat/caprice32) by Ulrich Doewich
 [cpc4x](http://www.amstrad-cpc.de) adapter layer by Ulrich Cordes. IPF disc image support via
 the [SPS Decoder Library](http://www.softpres.org/) (capsimg).
 
-> **Code heritage:** Caprice32 provides the emulation core (Z80, CRTC, Gate Array, PPI 8255,
-> FDC 765, AY-3-8912, the CPC Plus ASIC). The board code (clocks, PSRAM, console, recovery,
+> **Code heritage:** Caprice32 provides the emulation core (CRTC, Gate Array, PPI 8255,
+> FDC 765, AY-3-8912, the CPC Plus ASIC); the Z80 is [z80-core](https://github.com/rh1tech/z80-core), in
+> assembly (`-DCPC_Z80=CAP32`: Caprice32's own). The board code (clocks, PSRAM, console, recovery,
 > video, sound, SD card, USB, PS/2, NES pads) is frank-sdk's.
 
 ## Screenshots
@@ -55,8 +56,8 @@ A board without it shows a notice instead of starting.
 ## Performance
 
 The emulator is paced by the sound output at 50 frames a second, like a PAL CPC. At 504 MHz
-on an M2, one frame of emulation takes about 10 ms of the 20 ms a frame has (Batman, in
-game). The release images all run at 504 MHz; 252 MHz is too close to the whole frame.
+on an M2, one frame of emulation takes about 8.5 ms of the 20 ms a frame has (Prehistorik 2,
+BASIC drawing lines). The release images all run at 504 MHz; 378 MHz is a setting.
 `~C stat~` on the console shows the frame rate and the emulation time per frame.
 
 The picture is 320×240: MODE 1 at its own size, MODE 0 doubled, MODE 2 at half its width
@@ -194,6 +195,7 @@ The frank-cpc port and platform layer are licensed under the
 | Component | Author | License | Where |
 |---|---|---|---|
 | Caprice32 (CPC emulation engine) | Ulrich Doewich | GPL-2.0-or-later | `src/cap32/` |
+| [z80-core](https://github.com/rh1tech/z80-core) (the Z80) | Mikhail Matveev | GPL-3.0-or-later | `src/z80_core/` |
 | cpc4x (CPC adapter layer) | Ulrich Cordes | GPL-2.0-or-later | `src/cpc_adapter.cpp` |
 | SPS Decoder Library (capsimg) | KryoFlux / SPS | MAME-style non-commercial | `src/capsimg/` |
 | frank-sdk (board code and drivers; its third-party parts keep their licences) | Mikhail Matveev | MIT | `frank-sdk/` |

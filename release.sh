@@ -9,8 +9,7 @@
 # Build every release firmware into release/: ./release.sh [VERSION]
 #   release/<board>_frank-cpc_<output>_<MHz>_<A_BB>.uf2
 # HDMI on every frank-sdk board with a picture, VGA on M1, M2, PB and OP,
-# composite on M2 and the one-pin composite on PB (at 501), all at 504 MHz: the CPC takes about 10 ms of each 20 ms
-# frame there, too close to the whole frame at 252. 378 MHz is a setting
+# composite on M2 and the one-pin composite on PB (at 501), all at 504 MHz. 378 MHz is a setting
 # (F12), not an image. Release builds take USB as the keyboard/gamepad host (no USB
 # console; build.sh's "hid").
 #

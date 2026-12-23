@@ -5,7 +5,7 @@
 #            ~C help~; no USB input where the native port is the only host)
 #   hid:     the release build, USB is the keyboard/gamepad host
 #   e.g. ./build.sh M2 hid -DFRANK_VIDEO_OUT=vga
-#        ./build.sh M2 -DCPC_MHZ=252
+#        ./build.sh M2 -DCPC_MHZ=378
 # Output: build/<board>[-hid][-<option=value>...]/<board>_frank-cpc_<output>_<MHz>.uf2
 # FRANK_SDK=<dir> builds against another frank-sdk checkout than ./frank-sdk.
 # CLEAN=1 starts the build directory over.

@@ -18,7 +18,7 @@
 
 extern t_CPC CPC;
 extern t_z80regs z80;
-extern byte *membank_read[4];
+extern byte *membank_read_fast[4];
 extern int iTapeCycleCount;
 
 namespace {
@@ -29,7 +29,7 @@ constexpr int kFastloadPulseBurst = 32;
 
 static inline byte read_z80(word addr)
 {
-   return membank_read[addr >> 14][addr & 0x3fff];
+   return membank_read_fast[addr >> 14][addr & 0x3fff];
 }
 
 static bool match_signature(word pc, const byte *bytes, const byte *mask, unsigned len)

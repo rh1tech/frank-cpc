@@ -108,13 +108,13 @@ static void do_eject_tape(void) { media_tape_eject(); remember_media(); }
 static bool restart_asked;
 static int pending;   /* what runs once the emulator is back (ig_result_t, or -1) */
 
-static const int cpu_mhz[] = {0, 252, 378, 504};
+static const int cpu_mhz[] = {0, 378, 504};
 static int index_of(const int *a, int n, int v) {
     for (int i = 0; i < n; i++)
         if (a[i] == v) return i;
     return 0;
 }
-static int get_cpu(void) { return index_of(cpu_mhz, 4, S.cpu_mhz); }
+static int get_cpu(void) { return index_of(cpu_mhz, 3, S.cpu_mhz); }
 static void set_cpu(int v) { S.cpu_mhz = cpu_mhz[v]; }
 static bool cpu_ok(int v) {
 #if FRANK_VIDEO_OUT_COMPOSITE || FRANK_VIDEO_OUT_CVBS
@@ -142,7 +142,7 @@ static const char *const monitor_opts[] = {"Colour CTM644", "Green GT65", "Grey"
 static const char *const crt_opts[] = {"Off", "Scanlines", "Aperture grille"};
 static const char *const pad_opts[] = {"Joystick", "Cursor keys", "Off"};
 static const char *const layout_opts[] = {"English", "French", "Spanish", "German"};
-static const char *const cpu_opts[] = {"Build's", "252 MHz", "378 MHz", "504 MHz"};
+static const char *const cpu_opts[] = {"Build's", "378 MHz", "504 MHz"};
 static const char *const speed_opts[] = {"50%", "75%", "100%", "125%", "150%", "200%", "400%"};
 static const char *const limit_opts[] = {"Unlimited", "Real CPC"};
 
@@ -209,7 +209,7 @@ static const si_item_t system_items[] = {
      .help = "The CPC's speed against a real one. 100% is a 4 MHz CPC."},
     {"Pace", SI_RADIO, 0, 1, limit_opts, .var = &S.limit_speed,
      .help = "Real: paced by the sound, 50 frames a second. Unlimited: as fast as it goes."},
-    {"CPU clock", SI_RADIO, 0, 3, cpu_opts, NULL, cpu_ok, .get = get_cpu, .set = set_cpu,
+    {"CPU clock", SI_RADIO, 0, 2, cpu_opts, NULL, cpu_ok, .get = get_cpu, .set = set_cpu,
      .help = "From the next start (the board restarts on leaving). If it fails to start, the build's comes back."},
     {"Welcome screen", SI_BOOL, .var = &S.welcome, .help = "The turning CPC when the board starts."},
     {"Clocks now", SI_INFO, .text = clocks_text, .help = "CPU, PSRAM and flash, as they run."},

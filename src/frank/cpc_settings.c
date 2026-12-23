@@ -207,7 +207,7 @@ void cpc_settings_apply_live(void) {
 /* frank-sdk sets voltage, flash timing and the clock in a safe order; the
  * board file's flash values are for its own clock, 66 MHz at any other */
 static void set_cpu(int mhz) {
-    const unsigned v = mhz >= 504 ? VREG_VOLTAGE_1_65 : mhz >= 378 ? VREG_VOLTAGE_1_50 : VREG_VOLTAGE_1_10;
+    const unsigned v = mhz >= 504 ? VREG_VOLTAGE_1_65 : VREG_VOLTAGE_1_50;
 #ifdef FRANK_FLASH_RXDELAY
     const int rx = mhz == FRANK_BOARD_CPU_MHZ ? FRANK_FLASH_RXDELAY : -1;
 #else
@@ -218,14 +218,15 @@ static void set_cpu(int mhz) {
 }
 
 /* The clocks this build's picture can take: 640x480 wants a multiple of 126
- * MHz, PIO HDMI and DVI (murm) a multiple of 252, composite 504 only */
+ * MHz, PIO HDMI and DVI (murm) a multiple of 252, composite 504 only; 378
+ * is the least the emulator is meant for */
 static int fit_cpu(int mhz) {
-    if (mhz != 252 && mhz != 378 && mhz != 504) return 0;
+    if (mhz != 378 && mhz != 504) return 0;
 #if FRANK_VIDEO_OUT_COMPOSITE
     return 0;
 #endif
 #if (FRANK_VIDEO_HDMI_BACKEND_PIO || FRANK_VIDEO_USE_PIO || FRANK_VIDEO_HDMI_MURM) && !FRANK_VIDEO_OUT_VGA
-    if (mhz == 378) return FRANK_BOARD_CPU_MHZ >= 504 ? 504 : 252;
+    if (mhz == 378) return FRANK_BOARD_CPU_MHZ >= 504 ? 504 : 0;
 #endif
     if (mhz > FRANK_BOARD_CPU_MHZ) return FRANK_BOARD_CPU_MHZ;
     return mhz;

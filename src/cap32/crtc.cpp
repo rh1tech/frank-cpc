@@ -738,6 +738,37 @@ void CharMR1()
 }
 
 
+/* For z80_cpc.cpp: the microseconds up to the next one in which something may
+ * happen that the Z80 or the frame loop sees unasked: the end of an HSYNC (the
+ * interrupts), the end of a line (the frame's end). *shown: a bit for each 16 KB
+ * of the base RAM that may be read for the picture until then. */
+int __attribute__((section(".time_critical.crtc"))) crtc_quiet(unsigned *shown)
+{
+   const unsigned cc = CRTC.char_count, r0 = CRTC.registers[0], r2 = CRTC.registers[2];
+   int n = cc <= r0 ? r0 - cc + 1 : 256 - cc;
+
+   if (flags1.inHSYNC) {
+      if (CPC.model > 2) {
+         n = 1; // the sound's DMA has an interrupt too
+      } else {
+         int left = static_cast<int>(CRTC.hsw) - static_cast<int>(CRTC.hsw_count);
+         if (left < 0) left += 16;
+         if (left + 1 < n) n = left + 1;
+      }
+   } else if (r2 > cc && static_cast<int>(r2 - cc) < n) {
+      n = r2 - cc;
+   }
+
+   if (!(flags1.dt.DISPTIMG | new_dt.NewDISPTIMG) || (cc > CRTC.hend + 1 && cc >= CRTC.hstart)) {
+      *shown = 0;
+   } else {
+      *shown = 1u << ((CRTC.next_address >> 14) & 3) | 1u << (((CRTC.addr + cc) >> 12) & 3) |
+               1u << (((CRTC.addr + cc + n) >> 12) & 3);
+   }
+   return n;
+}
+
+
 void frame_finished()
 {
    VDU.frame_completed = 1; // emulation loop exit condition met
