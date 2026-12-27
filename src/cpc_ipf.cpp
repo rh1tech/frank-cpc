@@ -1,6 +1,6 @@
 /*
  * frank-cpc — Amstrad CPC for RP2350
- * SPDX-License-Identifier: GPL-2.0-only
+ * SPDX-License-Identifier: GPL-2.0-or-later
  *
  * cpc_ipf.cpp — IPF disk image loader.
  *
