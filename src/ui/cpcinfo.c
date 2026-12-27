@@ -19,7 +19,9 @@ cpcf_kind_t cpcinfo_kind(const char *name) {
     const char *e = strrchr(name, '.');
     if (!e) return CPCF_OTHER;
     if (!strcasecmp(e, ".dsk")) return CPCF_DSK;
+#if CPC_IPF
     if (!strcasecmp(e, ".ipf")) return CPCF_IPF;
+#endif
     if (!strcasecmp(e, ".cdt") || !strcasecmp(e, ".cas") || !strcasecmp(e, ".tzx")) return CPCF_TAPE;
     if (!strcasecmp(e, ".sna")) return CPCF_SNA;
     if (!strcasecmp(e, ".cpr")) return CPCF_CPR;

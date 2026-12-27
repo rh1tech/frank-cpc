@@ -764,11 +764,11 @@ int cpc_disk_insert(int drive, const char *path) {
     eject_dsk(d);
 
     int rc;
-    if (cpc_is_ipf_file(path)) {
-        rc = cpc_ipf_load(path, d);
-    } else {
+#if CPC_IPF
+    if (cpc_is_ipf_file(path)) rc = cpc_ipf_load(path, d);
+    else
+#endif
         rc = load_dsk(d, path);
-    }
 
     if (rc == 0) {
         printf("cpc_adapter: disk %c: %s\n", 'A' + drive, path);

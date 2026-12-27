@@ -7,12 +7,11 @@
 Amstrad CPC 464 / 664 / 6128 emulator for the FRANK RP2350 boards, built on
 [frank-sdk](https://github.com/rh1tech/frank-sdk). HDMI (with sound), VGA or composite
 video; sound over HDMI, an I2S DAC or PWM; PS/2 and USB keyboards, NES/SNES and USB
-gamepads; discs (`.DSK`, `.IPF`), tapes (`.CDT`), cartridges (`.CPR`, Dandanator `.DAN`)
+gamepads; discs (`.DSK`), tapes (`.CDT`), cartridges (`.CPR`, Dandanator `.DAN`)
 and snapshots (`.SNA`) from the SD card.
 
 Based on [Caprice32](https://github.com/ColinPitrat/caprice32) by Ulrich Doewich, with the
-[cpc4x](http://www.amstrad-cpc.de) adapter layer by Ulrich Cordes. IPF disc image support via
-the [SPS Decoder Library](http://www.softpres.org/) (capsimg).
+[cpc4x](http://www.amstrad-cpc.de) adapter layer by Ulrich Cordes.
 
 > **Code heritage:** Caprice32 provides the emulation core (CRTC, Gate Array, PPI 8255,
 > FDC 765, AY-3-8912, the CPC Plus ASIC); the Z80 is [z80-core](https://github.com/rh1tech/z80-core), in
@@ -73,9 +72,10 @@ The picture is 320×240: MODE 1 at its own size, MODE 0 doubled, MODE 2 at half 
 
 1. Format an SD card as FAT32.
 2. Extract [`sdcard/cpc.zip`](sdcard/cpc.zip) to the card's root: it creates `cpc/` with the
-   ROMs (`cpc/rom/`: `cpc464.rom`, `cpc664.rom`, `cpc6128.rom`, `amsdos.rom`, `mf2.rom`),
+   ROMs (`cpc/rom/`: `cpc464.rom`, `cpc664.rom`, `cpc6128.rom`, `amsdos.rom`),
    `cpc/disk/` and `cpc/screenshot/`.
 3. Copy your software into `cpc/disk/` (subdirectories are fine).
+4. The Multiface II needs its own ROM, `cpc/rom/mf2.rom` (8 KB); it is not included.
 
 Without the card (or without the ROMs) the board shows what is missing instead of starting.
 
@@ -114,7 +114,7 @@ The folder and the media are kept in `/cpc/cpc.ini`: they are back in at power-o
 **Discs are saved.** What the CPC writes to a `.DSK` (a game's saved position, your BASIC
 program) goes back to the file on the card when the disc leaves the drive, when F11 or F12
 opens, and before a restart. **Settings → Media → New blank disc** makes a formatted data
-disc (`blank01.dsk`, ...) in drive B to save to. IPF images are read-only.
+disc (`blank01.dsk`, ...) in drive B to save to.
 
 ### The menu and the settings (F12)
 
@@ -201,15 +201,17 @@ The frank-cpc port and platform layer are licensed under the
 | Caprice32 (CPC emulation engine) | Ulrich Doewich | GPL-2.0-or-later | `src/cap32/` |
 | [z80-core](https://github.com/rh1tech/z80-core) (the Z80) | Mikhail Matveev | GPL-3.0-or-later | `src/z80_core/` |
 | cpc4x (CPC adapter layer) | Ulrich Cordes | GPL-2.0-or-later | `src/cpc_adapter.cpp` |
-| SPS Decoder Library (capsimg) | KryoFlux / SPS | MAME-style non-commercial | `src/capsimg/` |
+| SPS Decoder Library (capsimg) | KryoFlux / SPS | MAME-style non-commercial | `src/capsimg/`, not in the released firmware |
 | frank-sdk (board code and drivers; its third-party parts keep their licences) | Mikhail Matveev | MIT | `frank-sdk/` |
 
-> **Note on capsimg:** the SPS Decoder Library uses a [MAME-style non-commercial
-> license](src/capsimg/LICENCE.txt). It may not be sold or used in a commercial product. This
-> restriction applies only to `src/capsimg/` and does not affect the rest of the project.
+> **IPF discs and capsimg:** the SPS Decoder Library has a [non-commercial
+> licence](src/capsimg/LICENCE.txt), which does not go with Caprice32's GPL. The released
+> firmware does not contain it and does not open `.IPF`. For your own use, build with
+> `-DCPC_IPF=ON`; do not give such a build to others.
 
-> **ROMs:** the CPC ROM images in `sdcard/cpc.zip` are the copyright of their respective owners
-> (Amstrad, Locomotive Software). They are included for emulation and preservation use only.
+> **ROMs:** the CPC ROM images in `sdcard/cpc.zip` are copyright Amstrad plc and Locomotive
+> Software. Amstrad has kindly given its permission for their distribution with emulators, and
+> keeps the copyright. They are not under the GPL.
 
 ## Acknowledgments
 

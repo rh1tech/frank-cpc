@@ -137,6 +137,13 @@ add_subdirectory(${FRANK_SDK} frank-sdk)
 
 # ── the emulation: Caprice32, the cpc4x adapter, the media ───────────────────
 # the Z80: z80-core in assembly (src/z80_core), or Caprice32's own
+# IPF discs need the SPS Decoder Library (src/capsimg), which is for non-commercial use only: that does
+# not go with Caprice32's GPL, so firmware with it is for yourself, not to give to others
+option(CPC_IPF "IPF disc images (not for distribution)" OFF)
+if(CPC_IPF)
+    set(CPC_IPF_SRC src/cpc_ipf.cpp src/cpc_ipf_io.c)
+endif()
+
 set(CPC_Z80 "CORE" CACHE STRING "Z80: CORE or CAP32")
 if(CPC_Z80 STREQUAL "CORE")
     set(CPC_Z80_SRC src/cap32/z80_cpc.cpp src/z80_core/z80_core.c src/z80_core/z80_run_m33.S)
@@ -156,11 +163,11 @@ set(CAP32_ENGINE
     src/cpc_adapter.cpp
     src/cpc_cartridge.cpp
     src/cpc_dandanator.cpp
-    src/cpc_ipf.cpp
-    src/cpc_ipf_io.c
+    ${CPC_IPF_SRC}
 )
 
 # capsimg (CAPS/IPF disc images)
+if(CPC_IPF)
 set(CAPSIMG_SOURCES
     src/capsimg/Core/BitBuffer.cpp
     src/capsimg/Core/BaseFile.cpp
@@ -184,6 +191,7 @@ set(CAPSIMG_SOURCES
     src/capsimg/CAPSImg/StreamImage.cpp
     src/capsimg/CAPSImg/stdafx.cpp
 )
+endif()
 
 # ── the frank port layer, on frank-sdk ───────────────────────────────────────
 set(PICO_PORT
@@ -214,6 +222,9 @@ set(PICO_PORT
 )
 
 add_executable(frank-cpc ${CAP32_ENGINE} ${CAPSIMG_SOURCES} ${PICO_PORT})
+if(CPC_IPF)
+    target_compile_definitions(frank-cpc PRIVATE CPC_IPF=1)
+endif()
 if(CPC_Z80 STREQUAL "CORE")
     target_include_directories(frank-cpc PRIVATE src/z80_core)
     target_compile_definitions(frank-cpc PRIVATE CPC_Z80_CORE=1 Z80_CONFIG_H="z80_config.h")
@@ -292,8 +303,10 @@ set_source_files_properties(src/frank/cpc_video.c
     PROPERTIES COMPILE_OPTIONS "-fno-tree-loop-distribute-patterns")
 
 # capsimg: legacy code's warnings
+if(CPC_IPF)
 set_source_files_properties(${CAPSIMG_SOURCES} PROPERTIES COMPILE_OPTIONS
     "-Wno-old-style-cast;-Wno-zero-as-null-pointer-constant;-Wno-parentheses;-Wno-reorder;-Wno-class-memaccess;-Wno-narrowing;-Wno-missing-field-initializers;-Wno-delete-non-virtual-dtor")
+endif()
 
 target_link_libraries(frank-cpc
     pico_stdlib pico_multicore hardware_dma hardware_pio hardware_clocks hardware_sync

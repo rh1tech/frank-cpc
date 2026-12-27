@@ -231,7 +231,7 @@ void bv_draw_list(const bv_t *v) {
     }
     if (v->count == 0)
         text_draw_wrap(&font_body, BV_LIST_X, BV_LIST_Y + 17, BV_LIST_W, 20, 3,
-                       "No discs, tapes, snapshots or cartridges here (.dsk .ipf .cdt .sna .cpr .dan)", RAMP_MUTED, true);
+                       "No discs, tapes, snapshots or cartridges here (.dsk .cdt .sna .cpr .dan)", RAMP_MUTED, true);
 }
 
 /* ---- the detail ---- */

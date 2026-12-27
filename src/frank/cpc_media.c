@@ -37,7 +37,10 @@ static bool ext_is(const char *name, const char *ext) {
 }
 
 media_type_t media_type_of(const char *name) {
-    if (ext_is(name, "dsk") || ext_is(name, "ipf")) return MT_DISC;
+    if (ext_is(name, "dsk")) return MT_DISC;
+#if CPC_IPF
+    if (ext_is(name, "ipf")) return MT_DISC;
+#endif
     if (ext_is(name, "cdt") || ext_is(name, "cas") || ext_is(name, "tzx")) return MT_TAPE;
     if (ext_is(name, "cpr") || ext_is(name, "dan")) return MT_CART;
     if (ext_is(name, "sna")) return MT_SNAP;
